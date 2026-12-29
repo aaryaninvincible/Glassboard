@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-API-26 round launcher fallback: circular badge with the glass keycap and Enter glyph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M54,3 A51,51 0 1,1 53.99,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="58">
+                <item android:offset="0.0" android:color="#FF0E2B4A" />
+                <item android:offset="0.48" android:color="#FF051524" />
+                <item android:offset="0.82" android:color="#FF01060C" />
+                <item android:offset="1.0" android:color="#FF000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M82,52 a28,28 0 1,1 -56,0 a28,28 0 1,1 56,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="34">
+                <item android:offset="0.0" android:color="#553FD0FF" />
+                <item android:offset="0.6" android:color="#1F3B82F6" />
+                <item android:offset="1.0" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Switch housing skirt. -->
+    <path android:pathData="M38,35 H70 A10,10 0 0 1 80,45 V69 A10,10 0 0 1 70,79 H38 A10,10 0 0 1 28,69 V45 A10,10 0 0 1 38,35 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="35"
+                android:endX="54"
+                android:endY="79">
+                <item android:offset="0.0" android:color="#FF14395E" />
+                <item android:offset="0.55" android:color="#FF071D33" />
+                <item android:offset="1.0" android:color="#FF03101C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M38,35 H70 A10,10 0 0 1 80,45 V69 A10,10 0 0 1 70,79 H38 A10,10 0 0 1 28,69 V45 A10,10 0 0 1 38,35 Z"
+        android:fillColor="#00000000" android:strokeColor="#665FD8FF" android:strokeWidth="0.85" android:strokeLineJoin="round" />
+
+    <!-- Raised keycap face. -->
+    <path android:pathData="M39,29 H69 A9,9 0 0 1 78,38 V62 A9,9 0 0 1 69,71 H39 A9,9 0 0 1 30,62 V38 A9,9 0 0 1 39,29 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="39"
+                android:startY="29"
+                android:endX="72"
+                android:endY="71">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.18" android:color="#FFD6F7FF" />
+                <item android:offset="0.44" android:color="#FF7CD8FF" />
+                <item android:offset="0.70" android:color="#FF3F9BF8" />
+                <item android:offset="1.0" android:color="#FF6D4DF2" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M39,30.6 H69 A7.4,7.4 0 0 1 76.4,38 V41 C68,37.4 60,36.4 45,36.6 C38.4,36.7 33.6,37.9 31.6,40 V38 A7.4,7.4 0 0 1 39,30.6 Z"
+        android:fillColor="#4DFFFFFF" />
+    <path android:pathData="M39,29 H69 A9,9 0 0 1 78,38 V62 A9,9 0 0 1 69,71 H39 A9,9 0 0 1 30,62 V38 A9,9 0 0 1 39,29 Z"
+        android:fillColor="#00000000" android:strokeColor="#F0FFFFFF" android:strokeAlpha="0.88" android:strokeWidth="1.15" android:strokeLineJoin="round" />
+    <path android:pathData="M40.5,32.6 H61" android:fillColor="#00000000" android:strokeColor="#E6FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" />
+
+    <!-- Enter glyph. -->
+    <path android:pathData="M66,45.5 H53 C49.3,45.5 47,47.9 47,51.2 V59"
+        android:fillColor="#00000000" android:strokeColor="#FF041826" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M41.2,53.2 L47,59 L52.8,53.2"
+        android:fillColor="#00000000" android:strokeColor="#FF041826" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+
+    <path android:pathData="M54,3 A51,51 0 1,1 53.99,3 Z" android:fillColor="#00000000" android:strokeColor="#33FFFFFF" android:strokeWidth="1" />
+</vector>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Glassboard</string>
+    <string name="ime_name">Glassboard</string>
+    <string name="ime_subtype">English (US)</string>
+    <string name="developer_name">aaryaninvincible</string>
+    <string name="developer_portfolio">aaryaninvincible-portfolio.vercel.app</string>
+</resources>
