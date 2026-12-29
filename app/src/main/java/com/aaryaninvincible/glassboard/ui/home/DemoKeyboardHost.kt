@@ -60,6 +60,7 @@ import com.aaryaninvincible.glassboard.ui.keyboard.KeySoundPlayer
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardEngine
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardFeedback
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardUiModel
+import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 
 /** In-memory editor that behaves like a small InputConnection, used only by the in-app preview. */
@@ -98,6 +99,11 @@ internal class DemoEditorSession : EditorSession {
       composingEnd = (start + text.length).coerceAtMost(next.length)
       cursor = composingEnd
     }
+  }
+
+  override fun finishComposingText() {
+    composingStart = -1
+    composingEnd = -1
   }
 
   override fun deleteBackwardCodePoint() {
@@ -249,7 +255,7 @@ fun LiveKeyboardDock(
 
   // The dock header stays on the fixed AMOLED chrome too, so only the keyboard itself follows the
   // selected theme.
-  val chromeTheme = remember { GbTheme.ABYSS.chrome() }
+  val chromeTheme = remember { GbTheme.NOTHING.chrome() }
   // The keyboard state is read lazily by the keyboard itself, so typing never recomposes this dock.
   val model =
     remember(engine, settings, clips, recentEmojis, snippets) {
@@ -262,7 +268,7 @@ fun LiveKeyboardDock(
       modifier
         .fillMaxWidth()
         .clip(dockShape)
-        .background(Brush.verticalGradient(listOf(Color(0xFF0A111C), Color(0xFF05080D), Color(0xFF03060A))))
+        .background(Brush.verticalGradient(listOf(Color(0xFF0C0C0C), Color(0xFF050505), Color.Black)))
         .drawBehind {
           drawLine(
             brush =
@@ -289,7 +295,7 @@ fun LiveKeyboardDock(
           fontSize = 9.sp,
           fontWeight = FontWeight.Bold,
           letterSpacing = 1.3.sp,
-          fontFamily = FontFamily.SansSerif,
+          fontFamily = GbFonts.Mono,
           maxLines = 1,
         )
         Spacer(Modifier.weight(1f))
@@ -327,7 +333,7 @@ fun LiveKeyboardDock(
             .fillMaxWidth()
             .height(30.dp)
             .clip(RoundedCornerShape(11.dp))
-            .background(Color(0xFF01050A))
+            .background(Color.Black)
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(11.dp))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 10.dp),
@@ -338,7 +344,7 @@ fun LiveKeyboardDock(
             text = if (collapsed) "Preview hidden — tap the chevron to show the keyboard." else "Tap the keys to test · every setting edits this keyboard live",
             color = Color.White.copy(alpha = 0.40f),
             fontSize = 11.5.sp,
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = GbFonts.Mono,
             maxLines = 1,
           )
         } else {
@@ -355,7 +361,7 @@ fun LiveKeyboardDock(
             text = annotated,
             color = Color.White.copy(alpha = 0.94f),
             fontSize = 13.sp,
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = GbFonts.Mono,
             maxLines = 1,
             softWrap = false,
           )
@@ -404,7 +410,7 @@ private fun DockChip(
       color = if (accent) Color(0xFF021018) else Color.White.copy(alpha = 0.82f),
       fontSize = 10.5.sp,
       fontWeight = FontWeight.Bold,
-      fontFamily = FontFamily.SansSerif,
+      fontFamily = GbFonts.Mono,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )

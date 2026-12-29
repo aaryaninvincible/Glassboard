@@ -99,12 +99,16 @@ internal class WordEngine(userWords: Collection<String> = emptyList()) {
   fun autoCorrect(word: String, limit: Int = 1): String? {
     val q = word.lowercase()
     if (q.isEmpty()) return null
+    // Never rewrite something that is already a real word (dictionary or user-learned).
+    if (isKnown(q)) return null
     TYPO_CORRECTIONS[q]?.let { return it }
-    if (q.length < 3 || isKnown(q)) return null
+    if (q.length < 3) return null
+    if (!q.all { it in 'a'..'z' || it == '\'' }) return null
     val top = suggestions(q, 1).firstOrNull() ?: return null
-    if (top == q) return null
-    val maxDistance = if (q.length <= 4) 1 else 2
-    return if (top.contains(' ') || editDistance(q, top, maxDistance) <= maxDistance) top else null
+    if (top == q || top.contains(' ') || top.contains('\'')) return null
+    // Conservative: only a single-edit slip is confident enough to auto-replace. Distance-2
+    // fuzzy guesses stay suggestions, never forced corrections.
+    return if (editDistance(q, top, 1) <= 1) top else null
   }
 
   /** Offline bigram next-word prediction. Always returns up to three lowercase words. */

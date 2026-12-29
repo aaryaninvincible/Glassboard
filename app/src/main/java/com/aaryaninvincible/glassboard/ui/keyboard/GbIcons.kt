@@ -361,6 +361,12 @@ fun GbIconView(
           drawCircle(tint, radius = 0.075f * minDim, center = Offset((0.26f + i * 0.24f) * w, 0.5f * h))
         }
       }
+      GbIcon.FLOAT -> {
+        drawRoundRect(tint, topLeft = Offset(0.36f * w, 0.16f * h), size = Size(0.48f * w, 0.36f * h), cornerRadius = CornerRadius(0.07f * w, 0.07f * w), style = stroke)
+        drawRoundRect(tint, topLeft = Offset(0.14f * w, 0.50f * h), size = Size(0.54f * w, 0.34f * h), cornerRadius = CornerRadius(0.07f * w, 0.07f * w), style = thin)
+        line(0.27f, 0.62f, 0.55f, 0.62f, thin)
+        line(0.27f, 0.72f, 0.45f, 0.72f, thin)
+      }
       GbIcon.NONE -> Unit
     }
   }

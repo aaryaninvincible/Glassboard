@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
@@ -15,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -82,9 +84,8 @@ class GlassboardImeService :
   private var rootView: View? = null
   private var clipboardListening = false
   private var suppressNextClipCapture = false
-
-  /** Uptime of our own setComposingText calls, so we can ignore the echo in onUpdateSelection. */
-  private var lastComposingWriteAt = 0L
+  private var floatingActive = false
+  private val floatingBounds = Rect()
 
   /** Single worker so clipboard reads and screenshot decoding never block the keyboard UI thread. */
   private val clipWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -101,8 +102,11 @@ class GlassboardImeService :
 
       override fun setComposingText(text: String) {
         val ic = currentInputConnection ?: return
-        lastComposingWriteAt = SystemClock.uptimeMillis()
-        if (text.isEmpty()) ic.setComposingText("", 1) else ic.setComposingText(text, 1)
+        ic.setComposingText(text, 1)
+      }
+
+      override fun finishComposingText() {
+        currentInputConnection?.finishComposingText()
       }
 
       override fun deleteBackwardCodePoint() {
@@ -325,13 +329,43 @@ class GlassboardImeService :
     candidatesEnd: Int,
   ) {
     super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-    // setComposingText produces an immediate selection echo; only external moves/clears should
-    // reset the engine's composing word.
-    if (SystemClock.uptimeMillis() - lastComposingWriteAt < 180L) return
     engine.onUpdateSelection(candidatesStart, candidatesEnd, newSelStart, newSelEnd)
   }
 
   override fun onEvaluateFullscreenMode(): Boolean = false
+
+  private fun setFloatingMode(floating: Boolean) {
+    if (floatingActive == floating) return
+    floatingActive = floating
+    val win = window?.window ?: return
+    if (floating) {
+      // A floating card needs a full-screen IME window so it can be dragged anywhere on screen;
+      // onComputeInsets below confines touch delivery to the card itself.
+      win.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+    } else {
+      win.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+      floatingBounds.setEmpty()
+      refreshFloatingInsets()
+    }
+  }
+
+  private fun refreshFloatingInsets() {
+    val decor = window?.window?.decorView ?: return
+    decor.requestLayout()
+    ViewCompat.requestApplyInsets(decor)
+  }
+
+  override fun onComputeInsets(outInsets: Insets) {
+    super.onComputeInsets(outInsets)
+    if (!floatingActive || floatingBounds.isEmpty) return
+    val fullHeight = window?.window?.decorView?.height?.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+    // The app keeps its full height (nothing is "covered") and only the card rectangle receives
+    // touches; everywhere else the IME window is transparent to the app underneath.
+    outInsets.contentTopInsets = fullHeight
+    outInsets.visibleTopInsets = floatingBounds.top.coerceIn(0, fullHeight)
+    outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+    outInsets.touchableRegion.set(floatingBounds)
+  }
 
   /**
    * Always allow the soft keyboard to appear when an editor asks for it, even if a physical

@@ -23,6 +23,7 @@ enum class QuickOption {
   AUTO_CAPS,
   RESIZE_HANDLES,
   SUGGESTION_STRIP,
+  FLOATING,
 }
 
 enum class ShiftState { OFF, ON, CAPS }
@@ -73,6 +74,7 @@ enum class GbIcon {
   TRANSLATE,
   GRID,
   MORE,
+  FLOAT,
 }
 
 @Immutable
@@ -195,6 +197,9 @@ interface KeyboardActions {
   fun openSettings()
 
   fun setSuggestionStrip(show: Boolean)
+
+  /** Moves the floating card centre to percentage coordinates (0-100) of the usable screen. */
+  fun setFloatingPosition(xPercent: Int, yPercent: Int)
 
   /** Drag handle resize: positive delta grows height. */
   fun adjustHeight(deltaDp: Float)

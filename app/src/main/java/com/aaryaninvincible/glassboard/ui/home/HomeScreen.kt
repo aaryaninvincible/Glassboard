@@ -1,5 +1,6 @@
 package com.aaryaninvincible.glassboard.ui.home
 
+import android.content.res.Configuration
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -89,6 +91,7 @@ import com.aaryaninvincible.glassboard.ui.keyboard.KeyGlassPreview
 import com.aaryaninvincible.glassboard.ui.keyboard.Languages
 import com.aaryaninvincible.glassboard.ui.keyboard.KeySoundPlayer
 import com.aaryaninvincible.glassboard.ui.keyboard.glassCard
+import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 import com.aaryaninvincible.glassboard.ui.theme.GlassboardTheme
 import com.aaryaninvincible.glassboard.ui.theme.resolvedBaseTheme
@@ -99,13 +102,13 @@ import kotlin.math.sin
 
 data class ImeStatus(val enabled: Boolean, val selected: Boolean)
 
-private val Sans = FontFamily.SansSerif
-private const val APP_VERSION = "1.1.0"
+private val Sans = GbFonts.Mono
+private const val APP_VERSION = "1.2.0"
 private const val PORTFOLIO_URL = "https://aaryaninvincible-portfolio.vercel.app"
 private const val PORTFOLIO_LABEL = "aaryaninvincible-portfolio.vercel.app"
 
 private val SHAPE_NAMES = listOf("Rounded", "Square", "Pill", "Bevel", "Arch", "Leaf")
-private val FONT_NAMES = listOf("Sans", "Serif", "Mono", "Cursive", "Classic")
+private val FONT_NAMES = listOf("Sans", "Serif", "Mono", "Cursive", "Classic", "Dot matrix")
 private val FX_NAMES = listOf("Ripple", "Bubbles", "Glow", "Spark", "Off", "Pulse", "Stars", "Laser", "RGB Wave", "Comet", "Glitch")
 private val AREA_NAMES = listOf("Both sides", "Inside key", "Outside key")
 private val BG_ANIM_NAMES =
@@ -160,6 +163,9 @@ fun HomeScreen(
   var page by rememberSaveable { mutableIntStateOf(0) }
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var dockCollapsed by rememberSaveable { mutableStateOf(false) }
+  val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+  // In landscape the preview dock would swallow nearly all of the short screen; start it tucked.
+  LaunchedEffect(landscape) { if (landscape) dockCollapsed = true }
   val soundPreview = remember(context) { KeySoundPlayer(context) }
   DisposableEffect(soundPreview) { onDispose { soundPreview.release() } }
   val playPack: (Int) -> Unit = { pack -> soundPreview.play(pack, settings.theme.isMechanical) }
@@ -334,8 +340,8 @@ private fun TopBar(imeStatus: ImeStatus, theme: GbTheme, onRefreshStatus: () -> 
         color = Color.White,
         fontSize = 22.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp,
-        fontFamily = Sans,
+        letterSpacing = 0.2.sp,
+        fontFamily = GbFonts.Dot,
       )
       Text(
         text = "Glass keyboard for Android",
@@ -354,7 +360,7 @@ private fun StatusPill(status: ImeStatus, theme: GbTheme, onClick: () -> Unit) {
   val (label, dot) =
     when {
       status.selected -> "Active" to theme.accent
-      status.enabled -> "Enabled" to Color(0xFFFBBF24)
+      status.enabled -> "Enabled" to Color(0xFFBDBDBD)
       else -> "Setup" to Color.White.copy(alpha = 0.55f)
     }
   Row(
@@ -392,7 +398,7 @@ private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Uni
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
       Box(Modifier.size(5.dp).clip(CircleShape).background(theme.accent))
       Text(
-        text = "GLASS KEYS · AMOLED · 100% OFFLINE",
+        text = "NOTHING STYLE · AMOLED · 100% OFFLINE",
         color = theme.accent.copy(alpha = 0.92f),
         fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
@@ -402,15 +408,15 @@ private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Uni
     }
     Spacer(Modifier.height(8.dp))
     Text(
-      text = "Type on glass.",
+      text = "Quietly black.",
       style =
         TextStyle(
-          fontSize = 31.sp,
-          lineHeight = 33.sp,
+          fontSize = 34.sp,
+          lineHeight = 38.sp,
           fontWeight = FontWeight.Bold,
-          letterSpacing = (-1.0).sp,
-          fontFamily = Sans,
-          brush = Brush.linearGradient(colors = listOf(Color.White, theme.keyTint, theme.accent, theme.accent2)),
+          letterSpacing = 0.4.sp,
+          fontFamily = GbFonts.Dot,
+          brush = Brush.linearGradient(colors = listOf(Color.White, Color(0xFFD0D0D0), Color(0xFF8A8A8A))),
         ),
     )
     Spacer(Modifier.height(5.dp))
@@ -847,7 +853,7 @@ private fun SettingTile(
           .fillMaxWidth()
           .height(72.dp)
           .clip(RoundedCornerShape(15.dp))
-          .background(Color(0xFF020509))
+          .background(Color(0xFF070707))
           .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(15.dp)),
       contentAlignment = Alignment.Center,
       content = preview,
@@ -1267,7 +1273,7 @@ private val THEME_GROUPS =
     ThemeGroup(
       "DARK GLASS",
       listOf(
-        GbTheme.ABYSS, GbTheme.NEBULA, GbTheme.AURORA, GbTheme.CHROME, GbTheme.VAPOR, GbTheme.CRIMSON, GbTheme.GOLDLUX,
+        GbTheme.NOTHING, GbTheme.ABYSS, GbTheme.NEBULA, GbTheme.AURORA, GbTheme.CHROME, GbTheme.VAPOR, GbTheme.CRIMSON, GbTheme.GOLDLUX,
         GbTheme.MATRIX, GbTheme.ROYAL, GbTheme.SOLAR, GbTheme.OCEAN, GbTheme.TERMINAL, GbTheme.CANDY, GbTheme.STEALTH,
       ),
     ),
@@ -2750,7 +2756,7 @@ private fun GlassButton(
           if (primary) {
             Modifier.background(Brush.horizontalGradient(listOf(theme.accent, theme.accent2, theme.accent3))).border(1.dp, Color.White.copy(alpha = 0.35f), shape)
           } else {
-            Modifier.background(Color(0xFF04080F).copy(alpha = 0.72f)).border(1.dp, theme.accent.copy(alpha = 0.32f), shape)
+            Modifier.background(Color(0xFF070707).copy(alpha = 0.9f)).border(1.dp, theme.accent.copy(alpha = 0.32f), shape)
           }
         )
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)

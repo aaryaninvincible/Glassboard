@@ -35,8 +35,24 @@ data class GbTheme(
   val isMechanical: Boolean = false,
   val isRgb: Boolean = false,
   val isCustom: Boolean = false,
+  /** Nothing-style palette: pure black, monochrome ink, dotted labels and hairline surfaces. */
+  val isNothing: Boolean = false,
 ) {
-  fun chrome(): GbTheme = if (isLight) copy(canvas = Color.Black, deep = Color(0xFF05070C), isLight = false) else this
+  /** App chrome always uses the minimal Nothing black/white/red palette, whatever the keyboard theme. */
+  fun chrome(): GbTheme =
+    copy(
+      accent = Color.White,
+      accent2 = Color(0xFF9A9A9A),
+      accent3 = NOTHING_RED,
+      deep = Color.Black,
+      keyTint = Color.White,
+      canvas = Color.Black,
+      isLight = false,
+      isMechanical = false,
+      isRgb = false,
+      isCustom = false,
+      isNothing = true,
+    )
 
   /** Text/icon colour for keyboard chrome, derived from the canvas so light themes stay legible. */
   fun ink(alpha: Float = 1f): Color =
@@ -76,6 +92,20 @@ data class GbTheme(
   }
 
   companion object {
+    private val NOTHING_RED = Color(0xFFD71921)
+
+    val NOTHING =
+      GbTheme(
+        key = "NOTHING",
+        title = "Nothing",
+        note = "Pure black · dot matrix · plain keys",
+        accent = Color.White,
+        accent2 = Color(0xFFBDBDBD),
+        accent3 = NOTHING_RED,
+        deep = Color.Black,
+        keyTint = Color.White,
+        isNothing = true,
+      )
     val ABYSS =
       GbTheme(
         key = "ABYSS",
@@ -361,17 +391,17 @@ data class GbTheme(
     /** All selectable themes, grouped roughly: dark glass, gaming, mechanical, light, custom. */
     val ALL: List<GbTheme> =
       listOf(
-        ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL,
+        NOTHING, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL,
         SOLAR, OCEAN, TERMINAL, CANDY, STEALTH,
         RGB, KEYCAP,
         PEARL, SAKURA, MINT, DAYLIGHT, LAVENDER, COCOA, FROST,
         CUSTOM,
       )
 
-    val DARK_GLASS = listOf(ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL, SOLAR, OCEAN, TERMINAL, CANDY, STEALTH)
+    val DARK_GLASS = listOf(NOTHING, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL, SOLAR, OCEAN, TERMINAL, CANDY, STEALTH)
     val LIGHT = listOf(PEARL, SAKURA, MINT, DAYLIGHT, LAVENDER, COCOA, FROST)
 
-    fun fromKey(key: String?): GbTheme = ALL.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: ABYSS
+    fun fromKey(key: String?): GbTheme = ALL.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: NOTHING
   }
 }
 

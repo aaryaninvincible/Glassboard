@@ -18,6 +18,9 @@ interface EditorSession {
 
   fun setComposingText(text: String)
 
+  /** Ends the active composing region while keeping its text in the editor. */
+  fun finishComposingText()
+
   fun deleteBackwardCodePoint()
 
   fun moveCursor(direction: Int)
@@ -72,6 +75,9 @@ class KeyboardEngine(
   private var lastPackageName: String? = null
   private var pendingHeightDp = 0f
   private var pendingWidthPercent = 0f
+  private var currentWordUserEdited = false
+  private var suppressAutoCorrect = false
+  private val recentComposingWrites = ArrayDeque<Pair<Int, Long>>()
 
   private val privateMode: Boolean
     get() = inputPassword || settings.incognito
@@ -100,6 +106,9 @@ class KeyboardEngine(
     cursorDragSteps = 0
     pendingHeightDp = 0f
     pendingWidthPercent = 0f
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
+    recentComposingWrites.clear()
     wordEngine.setUserWords(prefs.userWords.value)
     val shift = if (autoCaps && settings.autoCapitalize) ShiftState.ON else ShiftState.OFF
     val adaptive = if (settings.adaptiveTheme) AdaptiveThemes.themeFor(packageName) else null
@@ -142,18 +151,41 @@ class KeyboardEngine(
     lastWord = null
     longPressHandled = false
     cursorDragSteps = 0
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
+    recentComposingWrites.clear()
     state = state.copy(composing = "", popup = null, accent = null, cursorMode = false)
     updateSuggestions()
   }
 
   fun onUpdateSelection(composingStart: Int, composingEnd: Int, newSelStart: Int, newSelEnd: Int) {
     if (currentWord.isEmpty()) return
-    if (composingStart == -1 && composingEnd == -1) {
-      // The editor cleared/moved the composing region from outside the keyboard.
-      currentWord = ""
-      state = state.copy(composing = "", popup = null, accent = null)
-      updateSuggestions()
+    // Our own setComposingText calls echo back through onUpdateSelection, often several frames
+    // later and after another key was pressed. Remember every length we recently wrote and only
+    // treat the callback as our echo when it still describes that composing tail. Anything else
+    // (tapping an earlier word, app-side edits, a selection outside the word) is an external
+    // move: end the stale word now so the next letters land at the real cursor.
+    val now = System.nanoTime()
+    while (recentComposingWrites.isNotEmpty() && now - recentComposingWrites.first().second > ECHO_WINDOW_NANOS) {
+      recentComposingWrites.removeFirst()
     }
+    val composingLength = if (composingStart >= 0 && composingEnd >= composingStart) composingEnd - composingStart else -1
+    val fromOurWrite =
+      composingStart >= 0 &&
+        newSelStart == composingEnd &&
+        newSelEnd == composingEnd &&
+        recentComposingWrites.any { it.first == composingLength }
+    if (fromOurWrite) return
+    currentWord = ""
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
+    recentComposingWrites.clear()
+    state = state.copy(composing = "", popup = null, accent = null)
+    // Commit any composing span the host did not clear yet; otherwise the next letter would
+    // replace that stale span instead of being inserted at the new cursor position.
+    editor.finishComposingText()
+    lastWord = lastWordFrom(editor.textBeforeCursor(128))
+    updateSuggestions()
   }
 
   // ---- Key handling ----------------------------------------------------------------------------
@@ -312,27 +344,56 @@ class KeyboardEngine(
     updateSuggestions()
   }
 
+  private fun writeComposing(text: String) {
+    val now = System.nanoTime()
+    recentComposingWrites.addLast(text.length to now)
+    while (recentComposingWrites.size > 24) recentComposingWrites.removeFirst()
+    editor.setComposingText(text)
+  }
+
   private fun appendToWord(text: String) {
     currentWord += text
-    editor.setComposingText(currentWord)
+    writeComposing(currentWord)
     state = state.copy(composing = currentWord)
   }
 
   private fun deleteBackward() {
     if (currentWord.isNotEmpty()) {
-      currentWord = currentWord.dropLast(1)
-      editor.setComposingText(currentWord)
-      state = state.copy(composing = currentWord)
+      // Backspacing inside the active word means the user is taking manual control: never
+      // auto-replace or auto-remove this word when they finish retyping it.
+      currentWordUserEdited = true
+      val next = currentWord.dropLast(1)
+      currentWord = next
+      if (next.isEmpty()) {
+        recentComposingWrites.clear()
+        editor.setComposingText("")
+        editor.finishComposingText()
+      } else {
+        writeComposing(next)
+      }
+      state = state.copy(composing = next)
       updateSuggestions()
     } else {
+      // Deleting committed text: the next word is a manual rewrite, so leave it exactly typed.
+      suppressAutoCorrect = true
       editor.deleteBackwardCodePoint()
       lastWord = null
       updateSuggestions()
     }
   }
 
+  private fun autoCorrectAllowed(): Boolean =
+    settings.autoCorrect &&
+      settings.suggestions &&
+      englishMode &&
+      !privateMode &&
+      !currentWordUserEdited &&
+      !suppressAutoCorrect
+
   private fun insertSymbol(symbol: String) {
     if (currentWord.isNotEmpty()) commitCurrentWord(addSpace = false, allowAutoCorrect = false)
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     editor.commitText(symbol)
     lastWord = null
     val shouldCap = settings.autoCapitalize && symbol.lastOrNull() in SENTENCE_END && state.shift != ShiftState.CAPS
@@ -343,6 +404,8 @@ class KeyboardEngine(
   private fun onPunctuation(punctuation: String) {
     val hadWord = currentWord.isNotEmpty()
     if (hadWord) commitCurrentWord(addSpace = false, allowAutoCorrect = punctuation.lastOrNull() in SENTENCE_END)
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     val before = editor.textBeforeCursor(1).lastOrNull()
     editor.commitText(punctuation)
     if (hadWord || before?.isLetterOrDigit() == true) editor.commitText(" ")
@@ -384,12 +447,14 @@ class KeyboardEngine(
       val committed =
         when {
           shortcut != null -> shortcut.expansion.trimEnd()
-          settings.autoCorrect && settings.suggestions && englishMode && !privateMode -> wordEngine.autoCorrect(typed)?.let { applyCase(it, typed) } ?: typed
+          autoCorrectAllowed() -> wordEngine.autoCorrect(typed)?.let { applyCase(it, typed) } ?: typed
           else -> typed
         }
       editor.commitText("$committed ")
       if (!privateMode) learn(committed)
       currentWord = ""
+      currentWordUserEdited = false
+      suppressAutoCorrect = false
       lastWord = lastWordFrom(committed)
       val nextShift =
         when {
@@ -402,6 +467,7 @@ class KeyboardEngine(
       return
     }
 
+    suppressAutoCorrect = false
     val before = editor.textBeforeCursor(2)
     val canDoubleSpace =
       settings.doubleSpacePeriod &&
@@ -438,7 +504,7 @@ class KeyboardEngine(
     val typed = currentWord
     if (typed.isEmpty()) return ""
     val committed =
-      if (allowAutoCorrect && settings.autoCorrect && settings.suggestions && englishMode && !privateMode) {
+      if (allowAutoCorrect && autoCorrectAllowed()) {
         wordEngine.autoCorrect(typed)?.let { applyCase(it, typed) } ?: typed
       } else {
         typed
@@ -446,6 +512,8 @@ class KeyboardEngine(
     editor.commitText(if (addSpace) "$committed " else committed)
     if (!privateMode) learn(committed)
     currentWord = ""
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     lastWord = lastWordFrom(committed)
     state = state.copy(composing = "")
     return committed
@@ -523,6 +591,8 @@ class KeyboardEngine(
         editor.commitText("$selected ")
         if (!privateMode) learn(selected)
         currentWord = ""
+        currentWordUserEdited = false
+        suppressAutoCorrect = false
         lastWord = lastWordFrom(selected)
         val nextShift =
           when {
@@ -552,6 +622,8 @@ class KeyboardEngine(
     editor.commitText(if (addSpace) "$clean " else clean)
     if (!privateMode) learn(clean)
     currentWord = ""
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     lastWord = lastWordFrom(clean)
     val nextShift =
       when {
@@ -573,6 +645,8 @@ class KeyboardEngine(
   override fun insertEmoji(emoji: String) {
     feedback.tap()
     if (currentWord.isNotEmpty()) commitCurrentWord(addSpace = false, allowAutoCorrect = false)
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     editor.commitText(emoji)
     prefs.addRecentEmoji(emoji)
     lastWord = null
@@ -587,6 +661,8 @@ class KeyboardEngine(
       return
     }
     if (currentWord.isNotEmpty()) commitCurrentWord(addSpace = false, allowAutoCorrect = false)
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     editor.commitText(clip.text)
     lastWord = lastWordFrom(clip.text)
     state = state.copy(panel = Panel.LETTERS, composing = "", popup = null, accent = null, cursorMode = false)
@@ -618,6 +694,7 @@ class KeyboardEngine(
         QuickOption.AUTO_CAPS -> s.copy(autoCapitalize = !s.autoCapitalize)
         QuickOption.RESIZE_HANDLES -> s.copy(resizeHandles = !s.resizeHandles)
         QuickOption.SUGGESTION_STRIP -> s.copy(showSuggestionStrip = !s.showSuggestionStrip)
+        QuickOption.FLOATING -> s.copy(floating = !s.floating, oneHand = if (!s.floating) s.oneHand else 0)
       }
     }
     updateSuggestions()
@@ -649,6 +726,8 @@ class KeyboardEngine(
     // commitText replaces an active composing region, so the original word is swapped in place.
     editor.commitText(trimmed)
     currentWord = ""
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     lastWord = lastWordFrom(trimmed)
     state = state.copy(composing = "", panel = Panel.LETTERS, popup = null, accent = null, cursorMode = false)
     updateSuggestions()
@@ -672,6 +751,8 @@ class KeyboardEngine(
   override fun insertSnippet(snippet: Snippet) {
     feedback.tap()
     if (currentWord.isNotEmpty()) commitCurrentWord(addSpace = false, allowAutoCorrect = false)
+    currentWordUserEdited = false
+    suppressAutoCorrect = false
     editor.commitText(snippet.expansion.trimEnd())
     lastWord = lastWordFrom(snippet.expansion)
     val clean = snippet.expansion.trimEnd()
@@ -720,6 +801,10 @@ class KeyboardEngine(
     prefs.update { it.copy(showSuggestionStrip = show) }
   }
 
+  override fun setFloatingPosition(xPercent: Int, yPercent: Int) {
+    prefs.update { it.copy(floatingX = xPercent.coerceIn(0, 100), floatingY = yPercent.coerceIn(0, 100)) }
+  }
+
   override fun adjustHeight(deltaDp: Float) {
     pendingHeightDp += deltaDp
     val step = pendingHeightDp.roundToInt()
@@ -743,6 +828,7 @@ class KeyboardEngine(
 
   companion object {
     private const val DOUBLE_TAP_MS = 380L
+    private const val ECHO_WINDOW_NANOS = 700_000_000L
     private val SENTENCE_END = setOf('.', '!', '?')
   }
 }

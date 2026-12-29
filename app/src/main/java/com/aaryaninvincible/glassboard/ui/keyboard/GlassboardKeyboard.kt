@@ -1,5 +1,6 @@
 package com.aaryaninvincible.glassboard.ui.keyboard
 
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
@@ -19,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -96,8 +98,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -120,6 +124,7 @@ import com.aaryaninvincible.glassboard.data.SettingsState
 import com.aaryaninvincible.glassboard.data.Snippet
 import com.aaryaninvincible.glassboard.ime.DefineStore
 import com.aaryaninvincible.glassboard.ime.WordSense
+import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 import com.aaryaninvincible.glassboard.ui.theme.hsvColor
 import com.aaryaninvincible.glassboard.ui.theme.rememberResolvedTheme
@@ -136,7 +141,7 @@ import kotlin.math.sin
 
 private val GlassShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 internal const val TYPING_EFFECT_OFF = 4
-private val Sans = FontFamily.SansSerif
+private val Sans = GbFonts.Mono
 
 internal fun fontFor(style: Int): FontFamily =
   when (style) {
@@ -144,8 +149,13 @@ internal fun fontFor(style: Int): FontFamily =
     2 -> FontFamily.Monospace
     3 -> FontFamily.Cursive
     4 -> FontFamily.Default
+    5 -> GbFonts.Dot
     else -> FontFamily.SansSerif
   }
+
+/** Keycap typography: the dotted Doto face only covers Latin; other scripts fall back to system. */
+private fun keyFontFor(style: Int, text: String): FontFamily =
+  if (style == 5) GbFonts.dotOrFallback(text, FontFamily.SansSerif) else fontFor(style)
 
 /** Root coordinates of the current keyboard instance, so overlays use its local space in any host. */
 internal val LocalKeyboardRoot = staticCompositionLocalOf<LayoutCoordinates?> { null }
@@ -185,11 +195,16 @@ fun GlassboardKeyboard(
   actions: KeyboardActions,
   modifier: Modifier = Modifier,
   bottomInset: Dp = 0.dp,
+  floatingSupported: Boolean = false,
+  onFloatingChanged: (Boolean) -> Unit = {},
+  onFloatingBounds: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
 ) {
   val rawSettings = model.settings
   val resolvedTheme = rememberResolvedTheme(rawSettings)
   // Keep every child on the resolved palette (RGB hue cycling, custom theme colours).
-  val settings = if (resolvedTheme == rawSettings.theme) rawSettings else rawSettings.copy(theme = resolvedTheme)
+  val paletteSettings = if (resolvedTheme == rawSettings.theme) rawSettings else rawSettings.copy(theme = resolvedTheme)
+  // Nothing is a plain typographic board: no key boxes even if another theme left them enabled.
+  val settings = if (resolvedTheme.isNothing && paletteSettings.keyBox) paletteSettings.copy(keyBox = false) else paletteSettings
   val effectiveModel = remember(model, settings) { model.withSettings(settings) }
   val theme = resolvedTheme
   // Read only the panel slice here (via derivedStateOf) so keystrokes never recompose the root.
@@ -205,39 +220,129 @@ fun GlassboardKeyboard(
   DisposableEffect(keyRegistry) { onDispose { keyRegistry.clear() } }
   val oneHand = settings.oneHand
   val widthFraction = ((settings.keyboardWidthPercent / 100f) * (if (oneHand == 0) 1f else 0.9f)).coerceIn(0.5f, 1f)
+  val configuration = LocalConfiguration.current
+  val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val isFloating = settings.floating && floatingSupported
+  LaunchedEffect(isFloating) { onFloatingChanged(isFloating) }
+  // In phone landscape a fixed 240-460dp keyboard would swallow the whole 360-400dp screen.
+  // Cap the docked board there and keep every row usable instead of going full-screen.
+  val dockedHeightDp =
+    if (landscape) {
+      minOf(settings.keyboardHeightDp.toFloat(), (configuration.screenHeightDp * 0.56f).coerceAtLeast(170f))
+    } else {
+      settings.keyboardHeightDp.toFloat()
+    }
+  var dragDx by remember(isFloating) { mutableFloatStateOf(0f) }
+  var dragDy by remember(isFloating) { mutableFloatStateOf(0f) }
 
-  BoxWithConstraints(modifier = modifier.fillMaxWidth().height(settings.keyboardHeightDp.dp + bottomInset)) {
+  BoxWithConstraints(
+    modifier =
+      modifier.then(
+        if (isFloating) Modifier.fillMaxSize()
+        else Modifier.fillMaxWidth().height(dockedHeightDp.dp + bottomInset)
+      )
+  ) {
     val density = LocalDensity.current
-    val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+    val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+    val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+    val containerWidthPx = maxWidthPx
     val surfaceAlignment =
       when (oneHand) {
         1 -> Alignment.BottomStart
         2 -> Alignment.BottomEnd
         else -> Alignment.BottomCenter
       }
+    val navPx = with(density) { bottomInset.toPx() }
+    val usableHeightPx = (maxHeightPx - (if (isFloating) navPx else 0f)).coerceAtLeast(1f)
+    val cardWidthPx =
+      if (isFloating) minOf(maxWidthPx * 0.92f, with(density) { 440.dp.toPx() }) else maxWidthPx
+    val cardHeightPx =
+      when {
+        !isFloating -> 0f
+        landscape ->
+          (usableHeightPx * 0.64f).coerceIn(
+            with(density) { 176.dp.toPx() },
+            with(density) { 270.dp.toPx() },
+          )
+        else ->
+          (usableHeightPx * 0.46f).coerceIn(
+            with(density) { 282.dp.toPx() },
+            with(density) { 360.dp.toPx() },
+          )
+      }
+    val baseLeft =
+      (maxWidthPx * (settings.floatingX / 100f) - cardWidthPx / 2f)
+        .coerceIn(0f, (maxWidthPx - cardWidthPx).coerceAtLeast(0f))
+    val baseTop =
+      (usableHeightPx * (settings.floatingY / 100f) - cardHeightPx / 2f)
+        .coerceIn(0f, (usableHeightPx - cardHeightPx).coerceAtLeast(0f))
+    val cardLeft = (baseLeft + dragDx).coerceIn(0f, (maxWidthPx - cardWidthPx).coerceAtLeast(0f))
+    val cardTop = (baseTop + dragDy).coerceIn(0f, (usableHeightPx - cardHeightPx).coerceAtLeast(0f))
+    val innerBottomInset = if (isFloating) 0.dp else bottomInset
+    val surfaceShape = if (isFloating) RoundedCornerShape(22.dp) else GlassShape
+    val floatingModifier =
+      Modifier
+        .offset { IntOffset(cardLeft.roundToInt(), cardTop.roundToInt()) }
+        .size(with(density) { cardWidthPx.toDp() }, with(density) { cardHeightPx.toDp() })
+        .clip(RoundedCornerShape(22.dp))
+        .then(
+          if (theme.isNothing) Modifier.border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
+          else Modifier.border(1.dp, theme.accent.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+        )
     Box(
       modifier =
-        Modifier
-          .align(surfaceAlignment)
-          .fillMaxHeight()
-          .fillMaxWidth(widthFraction)
+        (if (isFloating) floatingModifier else Modifier.align(surfaceAlignment).fillMaxHeight().fillMaxWidth(widthFraction))
           .onSizeChanged {
             rootWidthPx = it.width
             actions.onKeyboardSize(it.width, it.height)
           }
-          .onGloballyPositioned { rootCoordinates = it }
+          .onGloballyPositioned {
+            rootCoordinates = it
+            if (isFloating) {
+              val bounds = it.boundsInWindow()
+              onFloatingBounds(
+                bounds.left.roundToInt(),
+                bounds.top.roundToInt(),
+                bounds.right.roundToInt(),
+                bounds.bottom.roundToInt(),
+              )
+            }
+          }
     ) {
       // Backdrop: canvas colour, user wallpaper / looping muted video, and optional motion overlay.
-      Box(modifier = Modifier.matchParentSize().clip(GlassShape)) {
+      Box(modifier = Modifier.matchParentSize().clip(surfaceShape)) {
         KeyboardBackdrop(settings, theme)
       }
 
       CompositionLocalProvider(LocalKeyboardRoot provides rootCoordinates, LocalKeyRegistry provides keyRegistry) {
         Box(
-          modifier = Modifier.fillMaxSize().padding(bottom = bottomInset),
+          modifier = Modifier.fillMaxSize().padding(bottom = innerBottomInset),
           contentAlignment = surfaceAlignment,
         ) {
           Column(modifier = Modifier.fillMaxHeight().fillMaxWidth()) {
+            if (isFloating) {
+              FloatingHandle(
+                theme = theme,
+                onDrag = { dx, dy ->
+                  dragDx += dx
+                  dragDy += dy
+                },
+                onDragEnd = {
+                  val newX =
+                    (((baseLeft + dragDx + cardWidthPx / 2f) / maxWidthPx) * 100f)
+                      .roundToInt()
+                      .coerceIn(0, 100)
+                  val newY =
+                    (((baseTop + dragDy + cardHeightPx / 2f) / usableHeightPx) * 100f)
+                      .roundToInt()
+                      .coerceIn(0, 100)
+                  dragDx = 0f
+                  dragDy = 0f
+                  actions.setFloatingPosition(newX, newY)
+                },
+                onDock = { actions.toggleOption(QuickOption.FLOATING) },
+              )
+            }
             KeyboardToolbar(effectiveModel, actions, expanded = toolbarExpanded, onToggleExpanded = { toolbarExpanded = !toolbarExpanded })
             Crossfade(
               targetState = panel,
@@ -256,36 +361,84 @@ fun GlassboardKeyboard(
             }
           }
         }
-
-        if (oneHand != 0) {
-          val alignment = if (oneHand == 1) Alignment.BottomEnd else Alignment.BottomStart
-          Box(
-            modifier =
-              Modifier
-                .align(alignment)
-                .padding(start = 5.dp, end = 5.dp, bottom = bottomInset + 10.dp)
-                .size(width = 30.dp, height = 46.dp)
-                .glassCard(theme, radiusDp = 15f, glassAlpha = 0.75f, selected = true, accentEdge = true)
-                .clip(RoundedCornerShape(15.dp))
-                .clickable(
-                  interactionSource = remember { MutableInteractionSource() },
-                  indication = null,
-                  onClick = actions::cycleOneHand,
-                ),
-            contentAlignment = Alignment.Center,
-          ) {
-            GbIconView(GbIcon.ONE_HAND, theme.accent, Modifier.size(17.dp))
-          }
-        }
-
-        if (settings.resizeHandles) {
-          ResizeHandles(theme, settings, actions, containerWidthPx)
-        }
-
-        // Overlays read their own slices of the keyboard state in their own tiny scopes, so a
-        // key popup or accent strip appearing never recomposes the key grid behind it.
-        KeyboardOverlays(effectiveModel, rootWidthPx, theme, bottomInset)
       }
+
+      if (oneHand != 0 && !isFloating) {
+        val alignment = if (oneHand == 1) Alignment.BottomEnd else Alignment.BottomStart
+        Box(
+          modifier =
+            Modifier
+              .align(alignment)
+              .padding(start = 5.dp, end = 5.dp, bottom = innerBottomInset + 10.dp)
+              .size(width = 30.dp, height = 46.dp)
+              .glassCard(theme, radiusDp = 15f, glassAlpha = 0.75f, selected = true, accentEdge = true)
+              .clip(RoundedCornerShape(15.dp))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = actions::cycleOneHand,
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          GbIconView(GbIcon.ONE_HAND, theme.accent, Modifier.size(17.dp))
+        }
+      }
+
+      if (settings.resizeHandles && !isFloating) {
+        ResizeHandles(theme, settings, actions, containerWidthPx)
+      }
+
+      // Overlays read their own slices of the keyboard state in their own tiny scopes, so a
+      // key popup or accent strip appearing never recomposes the key grid behind it.
+      KeyboardOverlays(effectiveModel, rootWidthPx, theme, innerBottomInset)
+    }
+  }
+}
+
+@Composable
+private fun FloatingHandle(
+  theme: GbTheme,
+  onDrag: (Float, Float) -> Unit,
+  onDragEnd: () -> Unit,
+  onDock: () -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().height(22.dp).padding(start = 4.dp, end = 4.dp, top = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .weight(1f)
+          .fillMaxHeight()
+          .pointerInput(Unit) {
+            detectDragGestures(
+              onDragEnd = { onDragEnd() },
+              onDragCancel = { onDragEnd() },
+            ) { change, amount ->
+              change.consume()
+              onDrag(amount.x, amount.y)
+            }
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .size(width = 36.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(theme.ink(0.38f))
+      )
+    }
+    Box(
+      modifier =
+        Modifier
+          .size(22.dp)
+          .clip(RoundedCornerShape(11.dp))
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDock),
+      contentAlignment = Alignment.Center,
+    ) {
+      GbIconView(GbIcon.CLOSE, theme.ink(0.68f), Modifier.size(9.dp), strokeScale = 1.35f)
     }
   }
 }
@@ -1135,7 +1288,7 @@ private fun GlassKey(
   val function = spec.kind == KeyKind.FUNCTION || spec.kind == KeyKind.SHIFT || spec.kind == KeyKind.BACKSPACE
   val space = spec.special == SpecialKey.SPACE
   val labelScale = settings.keyTextPercent / 100f
-  val keyFont = fontFor(settings.keyFont)
+  val keyFont = keyFontFor(settings.keyFont, label)
   var pressed by remember(spec.id) { mutableStateOf(false) }
   // Each press bumps pressTick, which restarts the burst animation from 0 -> 1. Keeping the
   // animation independent of `pressed` lets fast taps finish their effect on release.
@@ -1265,7 +1418,7 @@ private fun GlassKey(
         },
     contentAlignment = Alignment.Center,
   ) {
-    val enterInk = Color(0xFF06131C)
+    val enterInk = if (theme.isNothing) Color.Black else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     // On sculpted keycaps the face sits slightly above the cell centre (the front wall is taller).
     Box(
@@ -2433,10 +2586,10 @@ internal fun KeyGlassPreview(
       },
     contentAlignment = Alignment.Center,
   ) {
-    val enterInk = Color(0xFF06131C)
+    val enterInk = if (theme.isNothing) Color.Black else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     val labelScale = settings.keyTextPercent / 100f
-    val keyFont = fontFor(settings.keyFont)
+    val keyFont = keyFontFor(settings.keyFont, label)
     val tint =
       when {
         enter || active -> enterInk
@@ -3248,6 +3401,7 @@ private fun quickOptionLabel(option: QuickOption): String =
     QuickOption.AUTO_CAPS -> "Auto caps"
     QuickOption.RESIZE_HANDLES -> "Resize"
     QuickOption.SUGGESTION_STRIP -> "Strip"
+    QuickOption.FLOATING -> "Float"
   }
 
 private fun quickOptionIcon(option: QuickOption): GbIcon =
@@ -3265,6 +3419,7 @@ private fun quickOptionIcon(option: QuickOption): GbIcon =
     QuickOption.AUTO_CAPS -> GbIcon.SHIFT
     QuickOption.RESIZE_HANDLES -> GbIcon.RESIZE
     QuickOption.SUGGESTION_STRIP -> GbIcon.EXPAND
+    QuickOption.FLOATING -> GbIcon.FLOAT
   }
 
 private fun quickOptionActive(settings: SettingsState, option: QuickOption): Boolean =
@@ -3282,6 +3437,7 @@ private fun quickOptionActive(settings: SettingsState, option: QuickOption): Boo
     QuickOption.AUTO_CAPS -> settings.autoCapitalize
     QuickOption.RESIZE_HANDLES -> settings.resizeHandles
     QuickOption.SUGGESTION_STRIP -> settings.showSuggestionStrip
+    QuickOption.FLOATING -> settings.floating
   }
 
 @Composable
@@ -3550,6 +3706,19 @@ internal fun Modifier.glassCard(
 ): Modifier =
   drawBehind {
     val r = CornerRadius(radiusDp.dp.toPx(), radiusDp.dp.toPx())
+    if (theme.isNothing) {
+      // Nothing surfaces are flat: near-black fill with a hairline edge, no glass or gradients.
+      drawRoundRect(
+        color = if (selected) Color(0xFF181818) else Color(0xFF0A0A0A),
+        cornerRadius = r,
+      )
+      drawRoundRect(
+        color = if (selected || accentEdge) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
+        cornerRadius = r,
+        style = Stroke(width = 1.dp.toPx()),
+      )
+      return@drawBehind
+    }
     val w = size.width
     val h = size.height
     val light = theme.isLight

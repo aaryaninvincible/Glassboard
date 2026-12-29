@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SettingsState(
-  val theme: GbTheme = GbTheme.ABYSS,
+  val theme: GbTheme = GbTheme.NOTHING,
   /** 0 = Subtle, 1 = Balanced, 2 = Full. Controls typing effect intensity. */
   val animationLevel: Int = 2,
   val glassPercent: Int = 62,
@@ -20,10 +20,10 @@ data class SettingsState(
   val keyShape: Int = 0,
   /** Key label size as a percentage of the default (85–125). */
   val keyTextPercent: Int = 100,
-  /** 0 Sans, 1 Serif, 2 Mono, 3 Cursive, 4 Classic. */
-  val keyFont: Int = 0,
+  /** 0 Sans, 1 Serif, 2 Mono, 3 Cursive, 4 Classic, 5 Dot matrix (Nothing). */
+  val keyFont: Int = 5,
   /** Draw glass boxes behind keys. Turn off for floating labels on the canvas. */
-  val keyBox: Boolean = true,
+  val keyBox: Boolean = false,
   val keyboardHeightDp: Int = 316,
   /** Keyboard surface width as a percentage of the screen (60–100). */
   val keyboardWidthPercent: Int = 100,
@@ -37,7 +37,7 @@ data class SettingsState(
   /** Slide to correct / drag-off cancel so accidental brushes never type the wrong key. */
   val mistouchGuard: Boolean = true,
   /** 0 Ripple, 1 Bubbles, 2 Glow, 3 Spark, 4 Off, 5 Pulse, 6 Stars, 7 Laser, 8 RGB Wave, 9 Comet, 10 Glitch. */
-  val typingEffect: Int = 0,
+  val typingEffect: Int = 4,
   /** 0 Both, 1 Inside only, 2 Outside only. */
   val effectArea: Int = 0,
   /** 0 = off, 1 = left, 2 = right. */
@@ -74,6 +74,11 @@ data class SettingsState(
   val incognito: Boolean = false,
   /** 0 English, 1 Spanish, 2 French, 3 German, 4 Portuguese, 5 Italian, 6 Russian, 7 Hindi, 8 Indonesian, 9 Turkish. */
   val language: Int = 0,
+  /** Floating (movable) keyboard card, Gboard-style. */
+  val floating: Boolean = false,
+  /** Floating card centre position, percent of usable screen width/height (0-100). */
+  val floatingX: Int = 50,
+  val floatingY: Int = 68,
 ) {
   val glassAlpha: Float get() = glassPercent / 100f
 }
@@ -161,6 +166,9 @@ class SettingsStore private constructor(context: Context) {
       .putBoolean(KEY_CLIPBOARD, next.clipboardHistory)
       .putBoolean(KEY_INCOGNITO, next.incognito)
       .putInt(KEY_LANGUAGE, next.language)
+      .putBoolean(KEY_FLOATING, next.floating)
+      .putInt(KEY_FLOATING_X, next.floatingX)
+      .putInt(KEY_FLOATING_Y, next.floatingY)
       .apply()
   }
 
@@ -311,7 +319,8 @@ class SettingsStore private constructor(context: Context) {
 
   private fun loadSettings(): SettingsState {
     val defaults = SettingsState()
-    return SettingsState(
+    val migrated = prefs.getInt(KEY_SCHEMA, 0) < SCHEMA_VERSION
+    val loaded = SettingsState(
       theme = GbTheme.fromKey(prefs.getString(KEY_THEME, defaults.theme.key)),
       animationLevel = prefs.getInt(KEY_ANIM, defaults.animationLevel),
       glassPercent = prefs.getInt(KEY_GLASS, defaults.glassPercent),
@@ -353,7 +362,36 @@ class SettingsStore private constructor(context: Context) {
       clipboardHistory = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboardHistory),
       incognito = prefs.getBoolean(KEY_INCOGNITO, defaults.incognito),
       language = prefs.getInt(KEY_LANGUAGE, defaults.language),
+      floating = prefs.getBoolean(KEY_FLOATING, defaults.floating),
+      floatingX = prefs.getInt(KEY_FLOATING_X, defaults.floatingX),
+      floatingY = prefs.getInt(KEY_FLOATING_Y, defaults.floatingY),
     ).normalized()
+    if (!migrated) return loaded
+    prefs.edit().putInt(KEY_SCHEMA, SCHEMA_VERSION).apply()
+    // One-time upgrade to the minimal Nothing look for installs still on the legacy default
+    // (Abyss cyan): plain monochrome keys, dotted labels and no press animations. Users who
+    // picked a different theme keep their choices.
+    if (!loaded.theme.key.equals("ABYSS", ignoreCase = true)) return loaded
+    val next =
+      loaded.copy(
+        theme = GbTheme.NOTHING,
+        keyFont = 5,
+        keyBox = false,
+        typingEffect = 4,
+        backgroundKind = 0,
+        bgAnimation = 0,
+        adaptiveTheme = false,
+      )
+    prefs.edit()
+      .putString(KEY_THEME, next.theme.key)
+      .putInt(KEY_KEY_FONT, next.keyFont)
+      .putBoolean(KEY_KEY_BOX, next.keyBox)
+      .putInt(KEY_TYPING_EFFECT, next.typingEffect)
+      .putInt(KEY_BG_KIND, next.backgroundKind)
+      .putInt(KEY_BG_ANIM, next.bgAnimation)
+      .putBoolean(KEY_ADAPTIVE, next.adaptiveTheme)
+      .apply()
+    return next
   }
 
   private fun SettingsState.normalized(): SettingsState =
@@ -363,7 +401,7 @@ class SettingsStore private constructor(context: Context) {
       cornerRadiusDp = cornerRadiusDp.coerceIn(0, 28),
       keyShape = keyShape.coerceIn(0, 5),
       keyTextPercent = keyTextPercent.coerceIn(85, 125),
-      keyFont = keyFont.coerceIn(0, 4),
+      keyFont = keyFont.coerceIn(0, 5),
       keyboardHeightDp = keyboardHeightDp.coerceIn(240, 460),
       keyboardWidthPercent = keyboardWidthPercent.coerceIn(60, 100),
       horizontalPaddingDp = horizontalPaddingDp.coerceIn(0, 24),
@@ -378,6 +416,8 @@ class SettingsStore private constructor(context: Context) {
       bgAnimation = bgAnimation.coerceIn(0, 9),
       bgDim = bgDim.coerceIn(0, 85),
       language = language.coerceIn(0, 9),
+      floatingX = floatingX.coerceIn(0, 100),
+      floatingY = floatingY.coerceIn(0, 100),
     )
 
   private fun loadSnippets(): List<Snippet> {
@@ -504,6 +544,11 @@ class SettingsStore private constructor(context: Context) {
     private const val KEY_CLIPBOARD = "clipboard_history"
     private const val KEY_INCOGNITO = "incognito"
     private const val KEY_LANGUAGE = "language"
+    private const val KEY_FLOATING = "floating"
+    private const val KEY_FLOATING_X = "floating_x"
+    private const val KEY_FLOATING_Y = "floating_y"
+    private const val KEY_SCHEMA = "prefs_schema"
+    private const val SCHEMA_VERSION = 2
     private const val KEY_SNIPPETS = "snippets_v1"
     private const val KEY_CLIPS = "clips_v1"
     private const val KEY_RECENT_EMOJI = "recent_emoji_v1"
