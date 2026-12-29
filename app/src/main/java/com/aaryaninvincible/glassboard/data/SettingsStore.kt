@@ -100,9 +100,14 @@ data class ClipItem(
  * Single, process-wide store for settings, snippets, clipboard vault, recents and learned words.
  * Everything is persisted in local SharedPreferences; nothing ever leaves the device.
  */
-class SettingsStore private constructor(context: Context) {
-  private val appContext: Context = context.applicationContext
-  private val prefs: SharedPreferences = context.getSharedPreferences("glassboard_prefs", Context.MODE_PRIVATE)
+class SettingsStore internal constructor(
+  private val prefs: SharedPreferences,
+  private val appContext: Context?,
+) {
+  private constructor(context: Context) : this(
+    context.applicationContext.getSharedPreferences("glassboard_prefs", Context.MODE_PRIVATE),
+    context.applicationContext,
+  )
 
   private val _settings = MutableStateFlow(loadSettings())
   val settings: StateFlow<SettingsState> = _settings.asStateFlow()
@@ -284,7 +289,8 @@ class SettingsStore private constructor(context: Context) {
 
   private fun deleteClipFile(clip: ClipItem) {
     val path = clip.imagePath ?: return
-    runCatching { java.io.File(path).takeIf { it.parentFile?.absolutePath == java.io.File(appContext.filesDir, "clips").absolutePath }?.delete() }
+    val context = appContext ?: return
+    runCatching { java.io.File(path).takeIf { it.parentFile?.absolutePath == java.io.File(context.filesDir, "clips").absolutePath }?.delete() }
   }
 
   fun sortedClips(): List<ClipItem> = _clips.value.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.createdAt })

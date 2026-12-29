@@ -101,6 +101,8 @@ internal class WordEngine(userWords: Collection<String> = emptyList()) {
     if (q.isEmpty()) return null
     // Never rewrite something that is already a real word (dictionary or user-learned).
     if (isKnown(q)) return null
+    // These typo-map keys are also valid English words; keep them as suggestions only.
+    if (q in VALID_WORDS) return null
     TYPO_CORRECTIONS[q]?.let { return it }
     if (q.length < 3) return null
     if (!q.all { it in 'a'..'z' || it == '\'' }) return null
@@ -120,6 +122,7 @@ internal class WordEngine(userWords: Collection<String> = emptyList()) {
 
   companion object {
     private val DEFAULT_NEXT = listOf("i", "you", "the")
+    private val VALID_WORDS = setOf("cant", "wont", "lets")
 
     /** Optimal string alignment (Damerau–Levenshtein) distance, with early exit above [limit]. */
     internal fun editDistance(a: String, b: String, limit: Int = Int.MAX_VALUE): Int {
