@@ -2,6 +2,14 @@
 
 A Kotlin and Jetpack Compose keyboard for Android with multilingual layouts, clipboard history and text expansion.
 
+[Try the interactive demo](https://glassboard-android.vercel.app) · [Download the signed Android APK](https://github.com/aaryaninvincible/Glassboard/releases/latest)
+
+## New in 1.4.0
+
+In **Themes**, choose Liquid Glass for rippling water, Hanami for petals and a fox, or Mooncat for stars and a kitten. Tap keys to wake the companion on the spacebar. Turn off **Scene motion** for a still backdrop. Selecting an interactive theme switches on key boxes and replaces the active background without deleting saved media.
+
+Try Droplet, Crystal, Bamboo or Velvet in the sound picker. In landscape the toolbar starts collapsed to leave room for your keys. Tap the chevron to expand it.
+
 ## First typing session
 
 After enabling Glassboard in Android settings, open a notes app. Switch layouts, long-press a letter for accents and try a snippet with sample text. Review the clipboard settings before copying sensitive information.

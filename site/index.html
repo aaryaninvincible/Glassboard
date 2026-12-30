@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glassboard — Animated Android keyboard</title>
+<meta name="description" content="Type on floating glass keys, try animated themes, and download Glassboard for Android.">
+<meta property="og:title" content="Try my Glassboard theme">
+<meta property="og:description" content="Play with a glass keyboard over a moonlit lake. Pick a theme and try it on Android.">
+<meta property="og:image" content="https://glassboard-android.vercel.app/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="demo.js"></script>
+<body>
+<div class="sky">
+<canvas aria-hidden="true"></canvas>
+<header>
+<a class="logo" href="./"><img src="mark.svg" alt="" width="36">Glassboard</a>
+<nav><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/aaryaninvincible/Glassboard">GitHub ↗</a></nav>
+<button id="share"><svg viewBox="0 0 24 24"><path d="M8 11l8-5M8 13l8 5"/><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/></svg><span>Share theme</span></button>
+</header>
+<main>
+<section class="intro">
+<div class="label">ANDROID KEYBOARD &nbsp; / &nbsp; V1.4.0</div>
+<h1>Every tap<br><em>makes waves.</em></h1>
+<p>Floating glass keys, playful companions and animated themes that react as you type.</p>
+<a class="download" href="https://github.com/aaryaninvincible/Glassboard/releases/latest"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Get Glassboard</a>
+<small>Free download · Android 7.0+</small>
+</section>
+<section class="demo" aria-label="Interactive web preview">
+<div class="board">
+<div class="line">
+<button id="cat" aria-label="Play with the cat"><svg viewBox="0 0 64 58"><path fill="var(--ice)" d="M6 31L7 7Q7 3 11 5L24 15Q32 13 40 15L53 5Q58 2 57 8L58 31Q63 55 32 54Q1 55 6 31"/><path stroke="#11203c" stroke-width="4" d="M21 31v3m22-3v3"/><path stroke="#11203c" d="M26 38q3 5 6 0q3 5 6 0"/><path stroke="#fe83af" stroke-width="4" d="M13 39h4m30 0h4"/></svg></button>
+<output>Try typing here</output>
+<button id="clear" aria-label="Clear preview"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></svg></button>
+</div>
+<div id="keys"></div>
+</div>
+<div id="themes" role="group" aria-label="Choose a theme">
+<button data-theme="liquid" aria-pressed="true">Liquid Glass</button>
+<button data-theme="hanami" aria-pressed="false">Hanami</button>
+<button data-theme="mooncat" aria-pressed="false">Mooncat</button>
+</div>
+</section>
+</main>
+</div>
+<section id="features">
+<article><div class="label">01 / STYLE</div><h2>Set the mood</h2><p>Switch from animated backgrounds to a quiet AMOLED layout. Pick a sound for each tap.</p></article>
+<article><div class="label">02 / LANGUAGE</div><h2>Switch scripts</h2><p>Choose from 14+ language layouts and long-press letters to find accents.</p></article>
+<article><div class="label">03 / SHORTCUTS</div><h2>Save keystrokes</h2><p>Turn a shortcut into a full phrase with snippets. Keep frequent words in your personal dictionary.</p></article>
+</section>
+<section id="install">
+<h2>Set up Glassboard</h2>
+<ol>
+<li>Open the <a href="https://github.com/aaryaninvincible/Glassboard/releases/latest">latest GitHub release ↗</a> on Android and download the APK.</li>
+<li>Open the APK and follow the Android installation prompts. Only allow installation from a source you trust.</li>
+<li>Open Glassboard, enable it in keyboard settings, then select it as your input method.</li>
+</ol>
+</section>
+</body>
+</html>

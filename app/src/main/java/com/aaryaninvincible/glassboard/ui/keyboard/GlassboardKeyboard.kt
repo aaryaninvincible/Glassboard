@@ -36,6 +36,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -239,12 +244,12 @@ fun GlassboardKeyboard(
   val activeUpdateBanner = if (onUpdateClick != null) updateBanner else null
   // In phone landscape the vertical budget is tiny: tighten gaps and lettering so every row fits.
   val settings =
-    if (landscape && !isFloating) {
+    if (landscape) {
       plainSettings.copy(
         keyTextPercent = minOf(plainSettings.keyTextPercent, 88),
         keyGapDp = minOf(plainSettings.keyGapDp, 3),
         verticalPaddingDp = minOf(plainSettings.verticalPaddingDp, 2),
-        horizontalPaddingDp = minOf(plainSettings.horizontalPaddingDp, 3),
+        horizontalPaddingDp = plainSettings.horizontalPaddingDp.coerceIn(5, 12),
       )
     } else {
       plainSettings
@@ -255,11 +260,12 @@ fun GlassboardKeyboard(
   val panel by remember(effectiveModel) { derivedStateOf { effectiveModel.state.panel } }
   var rootWidthPx by remember { mutableIntStateOf(0) }
   var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-  var toolbarExpanded by rememberSaveable { mutableStateOf(true) }
+  var toolbarExpanded by rememberSaveable(landscape) { mutableStateOf(!landscape) }
   val stripVisible = settings.showSuggestionStrip
   // Hiding the suggestion strip also tucks the Clip / Emoji / Tools bar away; the small expand
   // icon in the collapsed bar brings the full toolbar back with one tap.
   LaunchedEffect(stripVisible) { if (!stripVisible) toolbarExpanded = false }
+  val scene = remember(theme.key, settings.sceneMotion) { SceneTouch() }
   val keyRegistry = remember { KeyRegistry() }
   DisposableEffect(keyRegistry) { onDispose { keyRegistry.clear() } }
   val oneHand = settings.oneHand
@@ -269,7 +275,7 @@ fun GlassboardKeyboard(
   // Cap the docked board there and keep every row usable instead of going full-screen.
   val dockedHeightDp =
     if (landscape) {
-      minOf(settings.keyboardHeightDp.toFloat(), (configuration.screenHeightDp * 0.56f).coerceAtLeast(170f))
+      minOf(settings.keyboardHeightDp.toFloat(), (configuration.screenHeightDp * 0.60f).coerceIn(182f, 300f))
     } else {
       settings.keyboardHeightDp.toFloat()
     }
@@ -355,12 +361,14 @@ fun GlassboardKeyboard(
     ) {
       // Backdrop: canvas colour, user wallpaper / looping muted video, and optional motion overlay.
       Box(modifier = Modifier.matchParentSize().clip(surfaceShape)) {
-        KeyboardBackdrop(settings, theme)
+        KeyboardBackdrop(settings, theme, scene)
       }
 
-      CompositionLocalProvider(LocalKeyboardRoot provides rootCoordinates, LocalKeyRegistry provides keyRegistry) {
+      CompositionLocalProvider(LocalSceneTouch provides scene, LocalKeyboardRoot provides rootCoordinates, LocalKeyRegistry provides keyRegistry) {
         Box(
-          modifier = Modifier.fillMaxSize().padding(bottom = innerBottomInset),
+          modifier = Modifier.fillMaxSize()
+            .then(if (landscape && !isFloating) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
+            .padding(bottom = innerBottomInset),
           contentAlignment = surfaceAlignment,
         ) {
           Column(modifier = Modifier.fillMaxHeight().fillMaxWidth()) {
@@ -719,7 +727,7 @@ private fun ResizeBadge(text: String, theme: GbTheme, modifier: Modifier = Modif
 // ---- Backdrop: wallpaper, video and background animations --------------------------------------
 
 @Composable
-private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme) {
+private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme, scene: SceneTouch) {
   Box(modifier = Modifier.fillMaxSize().background(theme.canvas)) {
     val hasVideo = settings.backgroundKind == 2 && settings.videoUri != null
     val hasImage = settings.backgroundKind == 1 && settings.wallpaperUri != null
@@ -746,7 +754,9 @@ private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme) {
     // Harry Potter themes carry their own ambient motion (floating candles, serpents, thunderstorm,
     // golden bokeh, stars) even when the user hasn't picked a backdrop animation explicitly.
     val ambientStyle = settings.bgAnimation.takeIf { it != 0 } ?: themeBuiltInAmbient(theme.key)
-    if (ambientStyle != 0) {
+    if (theme.interactive && !hasVideo && !hasImage && ambientStyle == 0) {
+      InteractiveScene(theme, scene, settings.sceneMotion, settings.animationLevel)
+    } else if (ambientStyle != 0) {
       AnimatedBackdrop(ambientStyle, theme, settings.animationLevel)
     }
   }
@@ -1819,6 +1829,7 @@ private fun GlassKey(
   var topY by remember { mutableFloatStateOf(0f) }
   val activeFill = shiftActive
   val keyboardRoot = LocalKeyboardRoot.current
+  val scene = LocalSceneTouch.current
 
   Box(
     modifier =
@@ -1827,6 +1838,9 @@ private fun GlassKey(
         .graphicsLayer {
           scaleX = scale
           scaleY = scale
+          if (theme.key == "LIQUID" && settings.sceneMotion) {
+            translationY = (1f - scale) * 30.dp.toPx()
+          }
         }
         .onGloballyPositioned { coordinates ->
           val root = keyboardRoot
@@ -1836,13 +1850,16 @@ private fun GlassKey(
             topY = position.y
           }
         }
-        .pointerInput(spec.id, actions, settings.mistouchGuard) {
+        .pointerInput(spec.id, actions, settings.mistouchGuard, scene) {
           coroutineScope {
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false)
               down.consume()
               pressed = true
               pressTick++
+              if (theme.interactive && settings.sceneMotion) {
+                scene.tap(Offset(centerX, topY + size.height / 2f))
+              }
               actions.keys.onDown(spec, centerX, topY)
               var finished = false
               var longPressed = false
@@ -1950,7 +1967,9 @@ private fun GlassKey(
       }
       space -> {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-          GlassDropLogo(16.dp, theme)
+          if (theme.key == "MOONCAT" || theme.key == "HANAMI") {
+            CompanionFace(theme, scene, settings.sceneMotion)
+          } else GlassDropLogo(16.dp, theme)
           Spacer(Modifier.width(5.dp))
           Text(
             text = "Glassboard",
@@ -2447,6 +2466,17 @@ private fun DrawScope.drawKeyGlass(
           brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.78f), theme.accent.copy(alpha = 0.5f), Color.White.copy(alpha = 0.35f)), start = Offset(0f, 0f), end = Offset(w, h)),
           style = Stroke(width = 1.15.dp.toPx()),
         )
+      }
+      theme.key == "LIQUID" -> {
+        drawPath(outline, Brush.verticalGradient(
+          0f to Color.White.copy(alpha = 0.42f),
+          0.24f to theme.accent.copy(alpha = 0.13f),
+          0.76f to theme.deep.copy(alpha = 0.24f + glassAlpha * 0.33f),
+          1f to theme.accent2.copy(alpha = 0.36f),
+        ))
+        drawPath(outline, Brush.linearGradient(listOf(Color.White, Color.White.copy(0.12f), theme.accent.copy(0.8f))),
+          style = Stroke(1.dp.toPx()))
+        if (pressed) drawPath(outline, theme.accent.copy(0.38f))
       }
       theme.isLight -> {
         drawPath(path = outline, color = Color.White.copy(alpha = 0.62f + 0.20f * glassAlpha))

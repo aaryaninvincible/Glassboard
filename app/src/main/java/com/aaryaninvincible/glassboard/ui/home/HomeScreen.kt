@@ -1,7 +1,7 @@
 package com.aaryaninvincible.glassboard.ui.home
 
-import android.content.res.Configuration
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -66,7 +74,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -105,8 +113,8 @@ import kotlin.math.sin
 
 data class ImeStatus(val enabled: Boolean, val selected: Boolean)
 
-private val Sans = GbFonts.Mono
-private const val APP_VERSION = "1.3.2"
+private val Sans = FontFamily.SansSerif
+private const val APP_VERSION = "1.4.0"
 private const val PORTFOLIO_URL = "https://aaryaninvincible-portfolio.vercel.app"
 private const val PORTFOLIO_LABEL = "aaryaninvincible-portfolio.vercel.app"
 
@@ -169,10 +177,6 @@ fun HomeScreen(
   val theme = remember { GbTheme.ABYSS.chrome() }
   var page by rememberSaveable { mutableIntStateOf(0) }
   var tab by rememberSaveable { mutableIntStateOf(0) }
-  var dockCollapsed by rememberSaveable { mutableStateOf(false) }
-  val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-  // In landscape the preview dock would swallow nearly all of the short screen; start it tucked.
-  LaunchedEffect(landscape) { if (landscape) dockCollapsed = true }
   val soundPreview = remember(context) { KeySoundPlayer(context) }
   DisposableEffect(soundPreview) { onDispose { soundPreview.release() } }
   val playPack: (Int) -> Unit = { pack ->
@@ -187,71 +191,78 @@ fun HomeScreen(
   val openStudio: (Int) -> Unit = { target ->
     tab = target
     page = 1
-    dockCollapsed = false
   }
   val updateState by UpdateManager.state.collectAsState()
   var showUpdate by rememberSaveable { mutableStateOf(false) }
 
+  BackHandler(enabled = page == 1 && !showUpdate) { page = 0 }
+  val overviewState = rememberLazyListState()
   GlassboardTheme(theme = theme) {
-    // Plain true-black AMOLED canvas — no wallpaper, no drifting drops.
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-      Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-          modifier =
-            Modifier
-              .weight(1f)
-              .fillMaxWidth()
-              .then(if (imeVisible) Modifier.imePadding() else Modifier)
-        ) {
-          if (page == 1) {
-            StudioPage(
-              tab = tab,
-              settings = settings,
-              snippets = snippets,
-              clips = clips,
-              userWords = userWords,
-              theme = theme,
-              onUpdate = update,
-              onPlayPack = playPack,
-              onTab = { tab = it },
-              onBack = { page = 0 },
-              onAddSnippet = { trigger, expansion -> store.addSnippet(trigger, expansion) },
-              onDeleteSnippet = { store.removeSnippet(it) },
-              onReset = {
-                store.resetSettings()
-                tab = TAB_THEME
-              },
-              onClearWords = { store.clearUserWords() },
-              onClearClips = { store.clearUnpinnedClips() },
-            )
-          } else {
-            OverviewPage(
-              imeStatus = imeStatus,
-              settings = settings,
-              snippets = snippets,
-              theme = theme,
-              dockCollapsed = dockCollapsed,
-              updateState = updateState,
-              onEnableKeyboard = onEnableKeyboard,
-              onChooseKeyboard = onChooseKeyboard,
-              onRefreshStatus = onRefreshStatus,
-              onOpenStudio = openStudio,
-              onTogglePreview = { dockCollapsed = !dockCollapsed },
-              onPlayPack = playPack,
-              onOpenUpdate = { showUpdate = true },
-            )
+    BoxWithConstraints(
+      modifier = Modifier.fillMaxSize().background(Color.Black)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+      contentAlignment = Alignment.TopCenter,
+    ) {
+      val wide = maxWidth >= 640.dp
+      val compact = !wide && maxHeight < 540.dp
+      var dockCollapsed by rememberSaveable(compact) { mutableStateOf(compact) }
+      val split = wide && !dockCollapsed && !imeVisible
+      val dock: @Composable () -> Unit = {
+        LiveKeyboardDock(
+          collapsed = dockCollapsed,
+          onToggleCollapsed = { dockCollapsed = !dockCollapsed },
+          onOpenStudio = { openStudio(TAB_THEME) },
+          soundPlayer = soundPreview,
+          onOpenUpdates = { showUpdate = true },
+        )
+      }
+      Row(Modifier.widthIn(max = if (split) 1200.dp else 680.dp).fillMaxSize().imePadding()) {
+        Column(Modifier.weight(1f).then(if (split) Modifier.navigationBarsPadding() else Modifier)) {
+          Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (page == 1) {
+              StudioPage(
+                tab = tab,
+                settings = settings,
+                snippets = snippets,
+                clips = clips,
+                userWords = userWords,
+                theme = theme,
+                onUpdate = update,
+                onPlayPack = playPack,
+                onTab = { tab = it },
+                onBack = { page = 0 },
+                onAddSnippet = { trigger, expansion -> store.addSnippet(trigger, expansion) },
+                onDeleteSnippet = { store.removeSnippet(it) },
+                onReset = {
+                  store.resetSettings()
+                  tab = TAB_THEME
+                },
+                onClearWords = { store.clearUserWords() },
+                onClearClips = { store.clearUnpinnedClips() },
+              )
+            } else {
+              OverviewPage(
+                listState = overviewState,
+                imeStatus = imeStatus,
+                settings = settings,
+                snippets = snippets,
+                theme = theme,
+                dockCollapsed = dockCollapsed,
+                updateState = updateState,
+                onEnableKeyboard = onEnableKeyboard,
+                onChooseKeyboard = onChooseKeyboard,
+                onRefreshStatus = onRefreshStatus,
+                onOpenStudio = openStudio,
+                onTogglePreview = { dockCollapsed = !dockCollapsed },
+                onPlayPack = playPack,
+                onOpenUpdate = { showUpdate = true },
+              )
+            }
           }
+          if (!split && !imeVisible) dock()
         }
-        // The live keyboard is pinned below the content and hides while the real system keyboard
-        // is up (so the test field can be typed on without stacking two keyboards).
-        if (!imeVisible) {
-          LiveKeyboardDock(
-            collapsed = dockCollapsed,
-            onToggleCollapsed = { dockCollapsed = !dockCollapsed },
-            onOpenStudio = { openStudio(TAB_THEME) },
-            soundPlayer = soundPreview,
-            onOpenUpdates = { showUpdate = true },
-          )
+        if (split) {
+          Box(Modifier.weight(1f).statusBarsPadding(), contentAlignment = Alignment.Center) { dock() }
         }
       }
       if (showUpdate) UpdateDialog(onDismiss = { showUpdate = false })
@@ -263,6 +274,7 @@ fun HomeScreen(
 
 @Composable
 private fun OverviewPage(
+  listState: androidx.compose.foundation.lazy.LazyListState,
   imeStatus: ImeStatus,
   settings: SettingsState,
   snippets: List<Snippet>,
@@ -277,13 +289,12 @@ private fun OverviewPage(
   onPlayPack: (Int) -> Unit,
   onOpenUpdate: () -> Unit,
 ) {
-  val listState = rememberLazyListState()
   val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
   val kbTheme = settings.resolvedBaseTheme()
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = statusTop + 6.dp, bottom = 14.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusTop + 8.dp, bottom = 24.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item(key = "topbar") {
@@ -303,6 +314,7 @@ private fun OverviewPage(
     item(key = "hero") {
       Hero(
         theme = theme,
+        kbTheme = kbTheme,
         dockCollapsed = dockCollapsed,
         onOpenStudio = { onOpenStudio(TAB_THEME) },
         onTogglePreview = onTogglePreview,
@@ -369,9 +381,11 @@ private fun TopBar(
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.2.sp,
         fontFamily = GbFonts.Dot,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = "Glass keyboard for Android",
+        text = "Keyboard settings",
         color = Color.White.copy(alpha = 0.55f),
         fontSize = 11.5.sp,
         letterSpacing = 0.3.sp,
@@ -470,62 +484,70 @@ private fun StatusPill(status: ImeStatus, theme: GbTheme, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Unit, onTogglePreview: () -> Unit) {
-  Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-      Box(Modifier.size(5.dp).clip(CircleShape).background(theme.accent))
+private fun Hero(
+  theme: GbTheme,
+  kbTheme: GbTheme,
+  dockCollapsed: Boolean,
+  onOpenStudio: () -> Unit,
+  onTogglePreview: () -> Unit,
+) {
+  val shape = RoundedCornerShape(24.dp)
+  Column(
+    Modifier.fillMaxWidth().clip(shape)
+      .background(Brush.linearGradient(listOf(Color(0xFF12151D), Color(0xFF06080D))))
+      .background(Brush.horizontalGradient(listOf(Color.Transparent, kbTheme.accent.copy(alpha = 0.18f))))
+      .border(1.dp, kbTheme.accent.copy(alpha = 0.32f), shape)
+      .padding(16.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(
-        text = "NOTHING STYLE · AMOLED · OFFLINE-FIRST",
-        color = theme.accent.copy(alpha = 0.92f),
-        fontSize = 9.5.sp,
+        text = "CURRENT THEME",
+        color = Color.White.copy(alpha = 0.72f),
+        fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.5.sp,
-        fontFamily = Sans,
+        letterSpacing = 1.4.sp,
+        fontFamily = GbFonts.Mono,
+        modifier = Modifier.weight(1f),
       )
+      listOf(kbTheme.accent, kbTheme.accent2, kbTheme.accent3).forEach { color ->
+        Box(Modifier.size(16.dp).clip(CircleShape).background(color).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape))
+      }
     }
-    Spacer(Modifier.height(8.dp))
     Text(
-      text = "Quietly black.",
-      style =
-        TextStyle(
-          fontSize = 34.sp,
-          lineHeight = 38.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 0.4.sp,
-          fontFamily = GbFonts.Dot,
-          brush = Brush.linearGradient(colors = listOf(Color.White, Color(0xFFD0D0D0), Color(0xFF8A8A8A))),
-        ),
-    )
-    Spacer(Modifier.height(5.dp))
-    Text(
-      text =
-        "${GbTheme.ALL.size} themes · ${FX_NAMES.size - 1} press effects · ${BG_ANIM_NAMES.size - 1} ambient backdrops · " +
-          "${KeySoundPlayer.PACK_COUNT} real switch-sound packs. Typing is 100% offline — the only network use is checking GitHub for Glassboard updates.",
-      color = Color.White.copy(alpha = 0.64f),
-      fontSize = 12.sp,
-      lineHeight = 17.sp,
+      text = kbTheme.title,
+      color = Color.White,
+      fontSize = 30.sp,
+      lineHeight = 34.sp,
+      fontWeight = FontWeight.Bold,
+      letterSpacing = (-0.8).sp,
       fontFamily = Sans,
-      modifier = Modifier.widthIn(max = 520.dp),
+      modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
     )
-    Spacer(Modifier.height(9.dp))
+    Text(
+      text = kbTheme.note,
+      color = Color.White.copy(alpha = 0.74f),
+      fontSize = 13.sp,
+      fontFamily = Sans,
+    )
+    Spacer(Modifier.height(16.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       GlassButton(
-        text = "Open Studio",
-        icon = GbIcon.SPARKLE,
+        text = "Themes",
+        icon = GbIcon.PALETTE,
         primary = true,
         theme = theme,
         onClick = onOpenStudio,
         modifier = Modifier.weight(1f),
-        height = 40,
+        height = 48,
       )
       GlassButton(
-        text = if (dockCollapsed) "Show preview" else "Hide preview",
+        text = if (dockCollapsed) "Preview" else "Hide preview",
         icon = GbIcon.EXPAND,
         primary = false,
         theme = theme,
         onClick = onTogglePreview,
         modifier = Modifier.weight(1f),
-        height = 40,
+        height = 48,
       )
     }
   }
@@ -533,26 +555,9 @@ private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Uni
 
 @Composable
 private fun GridHeading(theme: GbTheme) {
-  Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-      Box(Modifier.size(5.dp).clip(CircleShape).background(theme.accent))
-      Text(
-        text = "CUSTOMISE",
-        color = theme.accent,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.6.sp,
-        fontFamily = Sans,
-      )
-    }
-    Spacer(Modifier.height(3.dp))
-    Text(
-      text = "Tap any card to open it in Studio — the live keyboard stays pinned below.",
-      color = Color.White.copy(alpha = 0.55f),
-      fontSize = 12.sp,
-      lineHeight = 16.sp,
-      fontFamily = Sans,
-    )
+  Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("Customize", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+    Text("${GbTheme.ALL.size} themes", color = theme.accent, fontFamily = GbFonts.Mono, fontSize = 11.sp)
   }
 }
 
@@ -813,7 +818,8 @@ private fun SettingsGrid(
           settings.bgAnimation != 0 -> BG_ANIM_NAMES[settings.bgAnimation.coerceIn(0, BG_ANIM_NAMES.lastIndex)]
           settings.backgroundKind == 1 -> "Your image"
           settings.backgroundKind == 2 -> "Your video"
-          else -> "AMOLED black"
+          kbTheme.interactive -> kbTheme.title
+          else -> "Theme default"
         }
       SettingTile("Backdrop", bgValue, GbIcon.EXPAND, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_BACKDROP) }) {
         Box(Modifier.matchParentSize()) {
@@ -952,7 +958,7 @@ private fun SettingTile(
       Text(
         text = title,
         color = Color.White.copy(alpha = 0.94f),
-        fontSize = 11.5.sp,
+        fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = Sans,
         maxLines = 1,
@@ -964,8 +970,8 @@ private fun SettingTile(
     Spacer(Modifier.height(1.dp))
     Text(
       text = value,
-      color = if (magicValue) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.46f),
-      fontSize = if (magicValue) 14.sp else 10.sp,
+      color = if (magicValue) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.66f),
+      fontSize = if (magicValue) 14.sp else 12.sp,
       fontFamily = if (magicValue) GbFonts.Magic else Sans,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -1195,7 +1201,7 @@ private fun StudioPage(
     key(tab) {
       LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         item(key = "tab_$tab") {
@@ -1220,16 +1226,16 @@ private fun StudioPage(
 @Composable
 private fun StudioHeader(theme: GbTheme, statusTop: androidx.compose.ui.unit.Dp, onBack: () -> Unit, onReset: () -> Unit) {
   Row(
-    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = statusTop + 8.dp, bottom = 4.dp),
+    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = statusTop + 8.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
       modifier =
         Modifier
-          .size(36.dp)
+          .size(44.dp)
           .glassCard(theme, radiusDp = 12f, glassAlpha = 0.6f)
           .clip(RoundedCornerShape(12.dp))
-          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
+          .clickable(onClickLabel = "Back to settings", onClick = onBack),
       contentAlignment = Alignment.Center,
     ) {
       GbIconView(GbIcon.ARROW_LEFT, Color.White.copy(alpha = 0.9f), Modifier.size(17.dp))
@@ -1245,7 +1251,7 @@ private fun StudioHeader(theme: GbTheme, statusTop: androidx.compose.ui.unit.Dp,
         fontFamily = Sans,
       )
       Text(
-        text = "Edit anything — the keyboard below updates live",
+        text = "Changes save automatically",
         color = Color.White.copy(alpha = 0.5f),
         fontSize = 10.5.sp,
         fontFamily = Sans,
@@ -1313,7 +1319,7 @@ private fun StudioTabs(tab: Int, theme: GbTheme, onTab: (Int) -> Unit) {
   LazyRow(
     state = rowState,
     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-    contentPadding = PaddingValues(horizontal = 14.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     items(STUDIO_TABS.size, key = { it }) { index ->
@@ -1322,13 +1328,13 @@ private fun StudioTabs(tab: Int, theme: GbTheme, onTab: (Int) -> Unit) {
       Row(
         modifier =
           Modifier
-            .height(34.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(17.dp))
             .then(
               if (selected) Modifier.background(Brush.horizontalGradient(listOf(theme.accent, theme.accent2)))
               else Modifier.glassCard(theme, radiusDp = 17f, glassAlpha = 0.5f)
             )
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTab(index) }
+            .selectable(selected = selected, role = Role.Tab) { onTab(index) }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1357,6 +1363,7 @@ private data class ThemeGroup(val title: String, val themes: List<GbTheme>)
 
 private val THEME_GROUPS =
   listOf(
+    ThemeGroup("INTERACTIVE", GbTheme.ALL.filter { it.interactive }),
     ThemeGroup(
       "DARK GLASS",
       listOf(
@@ -1387,25 +1394,43 @@ private fun ThemeTab(settings: SettingsState, theme: GbTheme, onUpdate: ((Settin
     SectionHeading(
       icon = GbIcon.PALETTE,
       title = "Themes",
-      subtitle = "${GbTheme.ALL.size} palettes — dark glass, animated RGB gaming, mechanical keycaps, six Harry Potter house & magic themes, seven light modes and your own custom colours.",
+      subtitle = "Tap a palette to apply it. Interactive themes use glass keys and their own backdrop.",
       theme = theme,
     )
-    THEME_GROUPS.forEach { group ->
-      GroupLabel("${group.title} · ${group.themes.size}")
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        group.themes.chunked(3).forEach { row ->
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { candidate ->
-              val display = if (candidate.isCustom) customPreview else candidate
-              ThemeTile(
-                candidate = display,
-                selected = candidate.key == settings.theme.key,
-                theme = theme,
-                modifier = Modifier.weight(1f),
-                onClick = { onUpdate { it.copy(theme = candidate) } },
-              )
+    ToggleRow(
+      title = "Scene motion",
+      description = "Animate water and characters in interactive themes.",
+      checked = settings.sceneMotion,
+      theme = theme,
+    ) { enabled -> onUpdate { it.copy(sceneMotion = enabled) } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+      val tileWidth = 88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+      val columns = ((maxWidth + 8.dp) / (tileWidth + 8.dp)).toInt().coerceIn(2, 6)
+      Column {
+        THEME_GROUPS.forEach { group ->
+          GroupLabel("${group.title} · ${group.themes.size}")
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            group.themes.chunked(columns).forEach { row ->
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { candidate ->
+                  val display = if (candidate.isCustom) customPreview else candidate
+                  ThemeTile(
+                    candidate = display,
+                    selected = candidate.key == settings.theme.key,
+                    theme = theme,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                      onUpdate {
+                        if (candidate.interactive) {
+                          it.copy(theme = candidate, keyBox = true, bgAnimation = 0, backgroundKind = 0)
+                        } else it.copy(theme = candidate)
+                      }
+                    },
+                  )
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+              }
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
           }
         }
       }
@@ -1905,12 +1930,12 @@ private fun SoundTab(
     SectionHeading(
       icon = GbIcon.SOUND,
       title = "Sound & touch",
-      subtitle = "Real switch recordings bundled in the app — clicky blue, tactile brown, linear red, thocky, old PC and more — plus magical Wizarding chimes used automatically on Harry Potter themes. No downloads, ever.",
+      subtitle = "Choose a switch recording or a sound effect. All packs work offline.",
       theme = theme,
     )
     ToggleRow(
       title = "Key sounds",
-      description = "Play the selected switch sample on every key press. With the Keycap theme, System plays clicky Blues automatically; Harry Potter themes play Wizarding chimes.",
+      description = "Play a sound when you tap a key. System follows the theme.",
       checked = settings.sound,
       theme = theme,
     ) { checked -> onUpdate { it.copy(sound = checked) } }
@@ -1924,9 +1949,9 @@ private fun SoundTab(
       theme = theme,
     ) { checked -> onUpdate { it.copy(keyPopups = checked) } }
 
-    GroupLabel("SWITCH PACK · ${KeySoundPlayer.PACK_COUNT} PACKS")
+    GroupLabel("SOUND PACKS · ${KeySoundPlayer.PACK_COUNT}")
     Text(
-      text = "Tap any pack to preview it and switch to it. Space bar and Enter play their own heavier samples on the mechanical switch packs.",
+      text = "Tap a pack to hear it and turn on key sounds.",
       color = Color.White.copy(alpha = 0.46f),
       fontSize = 10.5.sp,
       lineHeight = 15.sp,
@@ -2266,7 +2291,7 @@ private fun PrivacyTab(
       StatTile("1", "update host (GitHub)", theme, Modifier.weight(1f))
     }
     Spacer(Modifier.height(14.dp))
-    PrivacyPoint("INTERNET is declared only so Glassboard can check GitHub Releases for a newer version and, when you tap Update, download that release APK. Nothing you type, copy or save is ever uploaded.")
+    PrivacyPoint("Glassboard checks GitHub Releases for updates. The GIF and sticker panel connects to GIPHY for trending media and sends the search terms you enter in that panel to GIPHY.")
     PrivacyPoint("Updates are fetched only from github.com/aaryaninvincible/Glassboard over HTTPS, and an APK is refused unless its signature matches Glassboard's pinned release certificate.")
     PrivacyPoint("REQUEST_INSTALL_PACKAGES lets Glassboard hand a verified update to Android's installer; Android asks you to allow unknown app sources the first time.")
     PrivacyPoint("Dictionary, suggestions, typo fixes, next-word predictions, emoji, snippets, sounds, themes and clipboard history all live on this phone.")
@@ -2354,12 +2379,12 @@ private fun AboutTab(theme: GbTheme, onBack: () -> Unit) {
       AboutRow("Version", APP_VERSION, theme)
       AboutRow("Package", "com.aaryaninvincible.glassboard", theme)
       AboutRow("Built with", "Kotlin · Jetpack Compose · Canvas", theme)
-      AboutRow("Permissions", "INTERNET for GitHub updates · install handoff only", theme)
+      AboutRow("Permissions", "GitHub updates, GIPHY media and Android installer handoff", theme)
       AboutRow("Updates", "GitHub Releases · APK signature verified before install", theme)
       AboutRow("Themes", "${GbTheme.ALL.size} palettes incl. RGB, Keycap, Custom and Harry Potter houses", theme)
       AboutRow("Press FX", "${FX_NAMES.size - 1} effects · inside / outside / both", theme)
       AboutRow("Backdrops", "${BG_ANIM_NAMES.size - 1} ambient animations + photo / video", theme)
-      AboutRow("Sound packs", "${KeySoundPlayer.PACK_COUNT} packs · real switch recordings", theme)
+      AboutRow("Sound packs", "${KeySoundPlayer.PACK_COUNT} packs · recordings and effects", theme)
       AboutRow("Attribution", "Switch samples from casper.tw/sound-effects/keyboard-typing (free to use)", theme)
       Spacer(Modifier.height(8.dp))
       GlassButton(
@@ -2652,7 +2677,12 @@ private fun ToggleRow(
   theme: GbTheme,
   onChange: (Boolean) -> Unit,
 ) {
-  Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(
+    modifier = Modifier.fillMaxWidth()
+      .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+      .heightIn(min = 56.dp).padding(vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     Column(Modifier.weight(1f)) {
       Text(text = title, color = Color.White.copy(alpha = 0.92f), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, fontFamily = Sans)
       Text(text = description, color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp, lineHeight = 15.sp, fontFamily = Sans)
@@ -2660,7 +2690,7 @@ private fun ToggleRow(
     Spacer(Modifier.width(10.dp))
     Switch(
       checked = checked,
-      onCheckedChange = onChange,
+      onCheckedChange = null,
       colors =
         SwitchDefaults.colors(
           checkedThumbColor = Color(0xFF021018),
@@ -2687,7 +2717,7 @@ private fun ThemeTile(
       modifier
         .glassCard(theme, radiusDp = 16f, glassAlpha = 0.55f, selected = selected, accentEdge = selected)
         .clip(RoundedCornerShape(16.dp))
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(6.dp),
   ) {
     // Miniature keycap scene so each palette is recognisable at a glance.
@@ -2780,7 +2810,7 @@ private fun ThemeTile(
     Text(
       text = candidate.title,
       color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
-      fontSize = if (candidate.isWizard) 14.sp else 11.sp,
+      fontSize = if (candidate.isWizard) 14.sp else 12.sp,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
       fontFamily = if (candidate.isWizard) GbFonts.Magic else Sans,
       maxLines = 1,
@@ -2789,9 +2819,9 @@ private fun ThemeTile(
     )
     Text(
       text = candidate.note,
-      color = Color.White.copy(alpha = 0.46f),
-      fontSize = 8.sp,
-      lineHeight = 10.sp,
+      color = Color.White.copy(alpha = 0.66f),
+      fontSize = 10.sp,
+      lineHeight = 13.sp,
       fontFamily = Sans,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

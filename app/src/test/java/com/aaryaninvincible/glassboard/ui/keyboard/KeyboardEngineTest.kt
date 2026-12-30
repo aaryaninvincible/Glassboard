@@ -1,6 +1,7 @@
 package com.aaryaninvincible.glassboard.ui.keyboard
 
 import android.content.SharedPreferences
+import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 import com.aaryaninvincible.glassboard.data.SettingsStore
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -167,6 +168,19 @@ class KeyboardEngineTest {
 
   private fun tapBackspace() {
     tap(KeySpec(id = "backspace", label = "backspace", output = "", special = SpecialKey.BACKSPACE, kind = KeyKind.BACKSPACE))
+  }
+
+  @Test
+  fun interactiveSettingsSurviveRestart() {
+    val memory = MemoryPrefs()
+    val store = SettingsStore(memory, null)
+    for (palette in listOf(GbTheme.LIQUID, GbTheme.HANAMI, GbTheme.MOONCAT)) {
+      store.update { it.copy(theme = palette, sceneMotion = false, soundPack = 23) }
+      val restored = SettingsStore(memory, null).settings.value
+      assertEquals(palette, restored.theme)
+      assertEquals(false, restored.sceneMotion)
+      assertEquals(23, restored.soundPack)
+    }
   }
 
   @Test

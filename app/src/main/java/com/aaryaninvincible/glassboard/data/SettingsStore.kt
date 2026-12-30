@@ -12,6 +12,7 @@ import org.json.JSONObject
 data class SettingsState(
   val theme: GbTheme = GbTheme.NOTHING,
   /** 0 = Subtle, 1 = Balanced, 2 = Full. Controls typing effect intensity. */
+  val sceneMotion: Boolean = true,
   val animationLevel: Int = 2,
   val glassPercent: Int = 62,
   /** Key corner radius in dp for the Rounded key shape. 0 = square corners. */
@@ -133,6 +134,7 @@ class SettingsStore internal constructor(
     prefs
       .edit()
       .putString(KEY_THEME, next.theme.key)
+      .putBoolean(KEY_SCENE, next.sceneMotion)
       .putInt(KEY_ANIM, next.animationLevel)
       .putInt(KEY_GLASS, next.glassPercent)
       .putInt(KEY_RADIUS, next.cornerRadiusDp)
@@ -331,6 +333,7 @@ class SettingsStore internal constructor(
     val migrated = prefs.getInt(KEY_SCHEMA, 0) < SCHEMA_VERSION
     val loaded = SettingsState(
       theme = GbTheme.fromKey(prefs.getString(KEY_THEME, defaults.theme.key)),
+      sceneMotion = prefs.getBoolean(KEY_SCENE, defaults.sceneMotion),
       animationLevel = prefs.getInt(KEY_ANIM, defaults.animationLevel),
       glassPercent = prefs.getInt(KEY_GLASS, defaults.glassPercent),
       cornerRadiusDp = prefs.getInt(KEY_RADIUS, defaults.cornerRadiusDp),
@@ -514,6 +517,7 @@ class SettingsStore internal constructor(
   }
 
   companion object {
+    private const val KEY_SCENE = "scene_motion"
     private const val KEY_THEME = "theme"
     private const val KEY_ANIM = "anim_level"
     private const val KEY_GLASS = "glass_percent"

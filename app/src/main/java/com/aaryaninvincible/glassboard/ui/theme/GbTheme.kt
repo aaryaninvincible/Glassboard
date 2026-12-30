@@ -94,7 +94,25 @@ data class GbTheme(
     }
   }
 
+  val interactive get() = key == "LIQUID" || key == "HANAMI" || key == "MOONCAT"
+
   companion object {
+    val LIQUID = GbTheme(
+      "LIQUID", "Liquid Glass", "Floating keys and water ripples",
+      Color(0xFF9FFFF6), Color(0xFF60CEFF), Color(0xFFC2DEFF),
+      Color(0xFF032039), Color(0xFFA7F5FF), Color(0xFF052039),
+    )
+    val HANAMI = GbTheme(
+      "HANAMI", "Hanami", "Cherry blossoms and a little fox",
+      Color(0xFFFFBADB), Color(0xFFFFCAAD), Color(0xFFEFA5FF),
+      Color(0xFF391C3D), Color(0xFFFFCEE1), Color(0xFF321932),
+    )
+    val MOONCAT = GbTheme(
+      "MOONCAT", "Mooncat", "Starlight and a lunar kitten",
+      Color(0xFFD2BAFF), Color(0xFF8EDBFF), Color(0xFFFFC7F6),
+      Color(0xFF181338), Color(0xFFD9CFFF), Color(0xFF15122E),
+    )
+
     private val NOTHING_RED = Color(0xFFD71921)
     private val WIZARD_KEYS = setOf("GRYFFINDOR", "SLYTHERIN", "RAVENCLAW", "HUFFLEPUFF", "MOONRIDER", "NIMBUS")
 
@@ -474,7 +492,7 @@ data class GbTheme(
     /** All selectable themes, grouped roughly: dark glass, gaming, mechanical, light, custom, Harry Potter. */
     val ALL: List<GbTheme> =
       listOf(
-        NOTHING, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL,
+        NOTHING, LIQUID, HANAMI, MOONCAT, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL,
         SOLAR, OCEAN, TERMINAL, CANDY, STEALTH,
         RGB, KEYCAP,
         PEARL, SAKURA, MINT, DAYLIGHT, LAVENDER, COCOA, FROST,

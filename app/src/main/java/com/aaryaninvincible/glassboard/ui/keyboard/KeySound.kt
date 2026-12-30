@@ -31,19 +31,16 @@ class KeySoundPlayer(context: Context) {
 
   @Volatile private var bank: Bank? = null
 
-  // Decoding 34 tiny WAVs happens on a background thread, keeping IME service and Home startup light.
+  // Load each WAV once, including the shared switch space-bar and Enter recordings.
   private val loader: Thread =
     Thread({
       runCatching {
-        val keys = IntArray(PACK_COUNT)
-        val heavyIds = IntArray(PACK_COUNT)
-        val enterIds = IntArray(PACK_COUNT)
-        for (pack in 1 until PACK_COUNT) {
-          keys[pack] = pool.load(appContext, KEY_RES[pack], 1)
-          if (HEAVY_RES[pack] != 0) heavyIds[pack] = pool.load(appContext, HEAVY_RES[pack], 1)
-          if (ENTER_RES[pack] != 0) enterIds[pack] = pool.load(appContext, ENTER_RES[pack], 1)
+        val loaded = mutableMapOf(0 to 0)
+        fun load(resources: IntArray) = IntArray(PACK_COUNT) { pack ->
+          val resource = resources[pack]
+          loaded.getOrPut(resource) { pool.load(appContext, resource, 1) }
         }
-        bank = Bank(keys, heavyIds, enterIds)
+        bank = Bank(load(KEY_RES), load(HEAVY_RES), load(ENTER_RES))
       }
     }, "glassboard-sound-load").apply {
       isDaemon = true
@@ -100,13 +97,17 @@ class KeySoundPlayer(context: Context) {
         0, R.raw.snd_blue, R.raw.snd_brown, R.raw.snd_red, R.raw.snd_black, R.raw.snd_thock, R.raw.snd_membrane,
         R.raw.snd_oldpc, R.raw.snd_chiclet, R.raw.snd_phone, R.raw.snd_mech, R.raw.snd_soft, R.raw.snd_metal,
         R.raw.snd_deep, R.raw.snd_shallow, R.raw.snd_typewriter, R.raw.snd_pop, R.raw.snd_laser, R.raw.snd_click,
-        R.raw.snd_magic_key,
+        R.raw.snd_magic_key, R.raw.snd_droplet_key, R.raw.snd_crystal_key, R.raw.snd_bamboo_key, R.raw.snd_velvet_key,
       )
     // Packs 1..8 are real switch runs, so space bar and Enter get their own heavier recordings.
     private val HEAVY_RES =
-      intArrayOf(0) + IntArray(8) { R.raw.snd_space } + IntArray(10) { 0 } + intArrayOf(R.raw.snd_magic_space)
+      intArrayOf(0) + IntArray(8) { R.raw.snd_space } + IntArray(10) { 0 } + intArrayOf(
+        R.raw.snd_magic_space, R.raw.snd_droplet_space, R.raw.snd_crystal_space, R.raw.snd_bamboo_space, R.raw.snd_velvet_space,
+      )
     private val ENTER_RES =
-      intArrayOf(0) + IntArray(8) { R.raw.snd_enter } + IntArray(10) { 0 } + intArrayOf(R.raw.snd_magic_enter)
+      intArrayOf(0) + IntArray(8) { R.raw.snd_enter } + IntArray(10) { 0 } + intArrayOf(
+        R.raw.snd_magic_enter, R.raw.snd_droplet_enter, R.raw.snd_crystal_enter, R.raw.snd_bamboo_enter, R.raw.snd_velvet_enter,
+      )
 
     const val PACK_SYSTEM = 0
     const val PACK_BLUE = 1
@@ -129,7 +130,12 @@ class KeySoundPlayer(context: Context) {
     const val PACK_CLICK = 18
     const val PACK_MAGIC = 19
 
-    const val PACK_COUNT = 20
+    const val PACK_DROPLET = 20
+    const val PACK_CRYSTAL = 21
+    const val PACK_BAMBOO = 22
+    const val PACK_VELVET = 23
+
+    const val PACK_COUNT = 24
 
     /** Display metadata for every pack; list index == pack id. */
     val PACKS: List<SoundPack> =
@@ -154,6 +160,10 @@ class KeySoundPlayer(context: Context) {
         SoundPack(PACK_LASER, "Laser zap", "Sci-fi"),
         SoundPack(PACK_CLICK, "UI click", "Minimal"),
         SoundPack(PACK_MAGIC, "Wizarding chimes", "Magic bells · spell flourish"),
+        SoundPack(PACK_DROPLET, "Droplet", "Water · rising plip"),
+        SoundPack(PACK_CRYSTAL, "Crystal", "Glass · bright clink"),
+        SoundPack(PACK_BAMBOO, "Bamboo", "Wood · hollow knock"),
+        SoundPack(PACK_VELVET, "Velvet", "Quiet · cushioned tap"),
       )
 
     val PACK_NAMES: List<String> = PACKS.map { it.name }
