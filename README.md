@@ -1,10 +1,14 @@
+# Glassboard
+
+A Kotlin and Jetpack Compose keyboard for Android with multilingual layouts, clipboard history and text expansion.
+
+## First typing session
+
+After enabling Glassboard in Android settings, open a notes app. Switch layouts, long-press a letter for accents and try a snippet with sample text. Review the clipboard settings before copying sensitive information.
+
 <p align="center">
   <img src="screenshots/01-main.png" width="280" alt="Glassboard Android custom keyboard">
 </p>
-
-# Glassboard
-
-A highly customizable, privacy-conscious Android keyboard built with Jetpack Compose.
 
 ## Highlights
 
