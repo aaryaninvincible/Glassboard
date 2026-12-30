@@ -40,6 +40,7 @@ secrets.properties
 *.mov
 *.mkv
 *.wav
+!app/src/main/res/raw/*.wav
 *.mp3
 *.dmg
 *.iso

@@ -36,7 +36,7 @@ data class SettingsState(
   val resizeHandles: Boolean = true,
   /** Slide to correct / drag-off cancel so accidental brushes never type the wrong key. */
   val mistouchGuard: Boolean = true,
-  /** 0 Ripple, 1 Bubbles, 2 Glow, 3 Spark, 4 Off, 5 Pulse, 6 Stars, 7 Laser, 8 RGB Wave, 9 Comet, 10 Glitch. */
+  /** 0 Ripple, 1 Bubbles, 2 Glow, 3 Spark, 4 Off, 5 Pulse, 6 Stars, 7 Laser, 8 RGB Wave, 9 Comet, 10 Glitch, 11 Thunder, 12 Hex. */
   val typingEffect: Int = 4,
   /** 0 Both, 1 Inside only, 2 Outside only. */
   val effectArea: Int = 0,
@@ -50,13 +50,13 @@ data class SettingsState(
   val adaptiveTheme: Boolean = false,
   /** RGB theme mode: 0 Cycle, 1 Wave, 2 Breathe, 3 Static. */
   val rgbMode: Int = 0,
-  /** 0..18: System, Blue, Brown, Red, Black, Thocky, Membrane, Old PC, Chiclet, Phone, Mech, Soft, Metal, Deep, Shallow, Typewriter, Pop, Laser, Click. */
+  /** 0..19: System, Blue, Brown, Red, Black, Thocky, Membrane, Old PC, Chiclet, Phone, Mech, Soft, Metal, Deep, Shallow, Typewriter, Pop, Laser, Click, Wizarding. */
   val soundPack: Int = 0,
   /** 0 Black, 1 Image wallpaper, 2 Video wallpaper. */
   val backgroundKind: Int = 0,
   val wallpaperUri: String? = null,
   val videoUri: String? = null,
-  /** 0 Off, 1 RGB flow, 2 Stars, 3 Neon grid, 4 Waves, 5 Aurora, 6 Embers, 7 Ripples, 8 Matrix rain, 9 Bokeh drift. */
+  /** 0 Off, 1 RGB flow, 2 Stars, 3 Neon grid, 4 Waves, 5 Aurora, 6 Embers, 7 Ripples, 8 Matrix rain, 9 Bokeh drift, 10 Floating candles, 11 Serpents, 12 Thunderstorm, 13 Haunted. */
   val bgAnimation: Int = 0,
   /** Wallpaper dimming / darkening 0–85%. */
   val bgDim: Int = 35,
@@ -417,14 +417,14 @@ class SettingsStore internal constructor(
       horizontalPaddingDp = horizontalPaddingDp.coerceIn(0, 24),
       verticalPaddingDp = verticalPaddingDp.coerceIn(0, 28),
       keyGapDp = keyGapDp.coerceIn(0, 12),
-      typingEffect = typingEffect.coerceIn(0, 10),
+      typingEffect = typingEffect.coerceIn(0, 12),
       effectArea = effectArea.coerceIn(0, 2),
       oneHand = oneHand.coerceIn(0, 2),
       rgbMode = rgbMode.coerceIn(0, 3),
       soundPack = soundPack.coerceIn(0, com.aaryaninvincible.glassboard.ui.keyboard.KeySoundPlayer.PACK_COUNT - 1),
       backgroundKind = backgroundKind.coerceIn(0, 2),
       sticker = sticker,
-      bgAnimation = bgAnimation.coerceIn(0, 9),
+      bgAnimation = bgAnimation.coerceIn(0, 13),
       bgDim = bgDim.coerceIn(0, 85),
       language = language.coerceIn(0, 9),
       floatingX = floatingX.coerceIn(0, 100),

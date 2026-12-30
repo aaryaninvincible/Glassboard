@@ -38,6 +38,9 @@ data class GbTheme(
   /** Nothing-style palette: pure black, monochrome ink, dotted labels and hairline surfaces. */
   val isNothing: Boolean = false,
 ) {
+  /** True for the Harry Potter house and magic themes (bundled font, sounds and effects). */
+  val isWizard: Boolean get() = key in WIZARD_KEYS
+
   /** App chrome always uses the minimal Nothing black/white/red palette, whatever the keyboard theme. */
   fun chrome(): GbTheme =
     copy(
@@ -93,6 +96,7 @@ data class GbTheme(
 
   companion object {
     private val NOTHING_RED = Color(0xFFD71921)
+    private val WIZARD_KEYS = setOf("GRYFFINDOR", "SLYTHERIN", "RAVENCLAW", "HUFFLEPUFF", "MOONRIDER", "NIMBUS")
 
     val NOTHING =
       GbTheme(
@@ -121,7 +125,7 @@ data class GbTheme(
       GbTheme(
         key = "GRYFFINDOR",
         title = "Gryffindor",
-        note = "Scarlet & gold · lion courage · ember motion",
+        note = "Scarlet & gold · lion courage · floating candles",
         accent = Color(0xFFE63946),
         accent2 = Color(0xFFF4B942),
         accent3 = Color(0xFFD4A017),
@@ -134,7 +138,7 @@ data class GbTheme(
       GbTheme(
         key = "SLYTHERIN",
         title = "Slytherin",
-        note = "Emerald & silver · serpent ambition · aurora motion",
+        note = "Emerald & silver · serpent ambition · slithering serpents",
         accent = Color(0xFF2ECC8F),
         accent2 = Color(0xFFC0C6D4),
         accent3 = Color(0xFF1A9E6E),
@@ -147,7 +151,7 @@ data class GbTheme(
       GbTheme(
         key = "RAVENCLAW",
         title = "Ravenclaw",
-        note = "Sapphire & bronze · eagle wisdom · star motion",
+        note = "Sapphire & bronze · eagle wisdom · thunderstorm",
         accent = Color(0xFF4E8FD9),
         accent2 = Color(0xFFC9A86A),
         accent3 = Color(0xFF8FB7E8),
@@ -160,7 +164,7 @@ data class GbTheme(
       GbTheme(
         key = "HUFFLEPUFF",
         title = "Hufflepuff",
-        note = "Canary & charcoal · badger loyalty · bokeh motion",
+        note = "Canary & charcoal · badger loyalty · golden bokeh",
         accent = Color(0xFFF2C230),
         accent2 = Color(0xFFF7E7A8),
         accent3 = Color(0xFFB68B1E),
@@ -187,7 +191,7 @@ data class GbTheme(
       GbTheme(
         key = "NIMBUS",
         title = "Nimbus",
-        note = "Broomstick gold · ember motion",
+        note = "Broomstick gold · storm flight · thunder",
         accent = Color(0xFFE8B64C),
         accent2 = Color(0xFFF6E7C1),
         accent3 = Color(0xFFC98A1B),

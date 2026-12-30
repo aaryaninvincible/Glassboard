@@ -77,6 +77,7 @@ enum class GbIcon {
   MORE,
   FLOAT,
   UPDATE,
+  SEARCH,
 }
 
 @Immutable

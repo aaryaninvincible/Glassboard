@@ -106,16 +106,20 @@ import kotlin.math.sin
 data class ImeStatus(val enabled: Boolean, val selected: Boolean)
 
 private val Sans = GbFonts.Mono
-private const val APP_VERSION = "1.3.1"
+private const val APP_VERSION = "1.3.2"
 private const val PORTFOLIO_URL = "https://aaryaninvincible-portfolio.vercel.app"
 private const val PORTFOLIO_LABEL = "aaryaninvincible-portfolio.vercel.app"
 
 private val SHAPE_NAMES = listOf("Rounded", "Square", "Pill", "Bevel", "Arch", "Leaf")
 private val FONT_NAMES = listOf("Sans", "Serif", "Mono", "Cursive", "Classic", "Dot matrix")
-private val FX_NAMES = listOf("Ripple", "Bubbles", "Glow", "Spark", "Off", "Pulse", "Stars", "Laser", "RGB Wave", "Comet", "Glitch")
+private val FX_NAMES =
+  listOf("Ripple", "Bubbles", "Glow", "Spark", "Off", "Pulse", "Stars", "Laser", "RGB Wave", "Comet", "Glitch", "Thunder", "Hex")
 private val AREA_NAMES = listOf("Both sides", "Inside key", "Outside key")
 private val BG_ANIM_NAMES =
-  listOf("Off", "RGB flow", "Stars", "Neon grid", "Waves", "Aurora", "Embers", "Ripples", "Matrix rain", "Bokeh drift")
+  listOf(
+    "Off", "RGB flow", "Stars", "Neon grid", "Waves", "Aurora", "Embers", "Ripples", "Matrix rain", "Bokeh drift",
+    "Floating candles", "Serpents", "Thunderstorm", "Haunted",
+  )
 
 private val TAB_THEME = 0
 private val TAB_KEYS = 1
@@ -171,7 +175,9 @@ fun HomeScreen(
   LaunchedEffect(landscape) { if (landscape) dockCollapsed = true }
   val soundPreview = remember(context) { KeySoundPlayer(context) }
   DisposableEffect(soundPreview) { onDispose { soundPreview.release() } }
-  val playPack: (Int) -> Unit = { pack -> soundPreview.play(pack, settings.theme.isMechanical) }
+  val playPack: (Int) -> Unit = { pack ->
+    soundPreview.play(pack, settings.theme.isMechanical, wizardTheme = settings.theme.isWizard)
+  }
 
   // Derived so IME inset animation frames don't recompose all of Home — only the boolean flip does.
   val imeInsetDensity = LocalDensity.current
@@ -754,7 +760,7 @@ private fun SettingsGrid(
   val rowGap = Arrangement.spacedBy(10.dp)
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(horizontalArrangement = rowGap) {
-      SettingTile("Theme", settings.theme.title, GbIcon.PALETTE, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_THEME) }) {
+      SettingTile("Theme", settings.theme.title, GbIcon.PALETTE, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_THEME) }, magicValue = settings.theme.isWizard) {
         PreviewCanvas(kbTheme, Modifier.matchParentSize()) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             KeyGlassPreview(settings, "A", Modifier.width(32.dp).height(36.dp))
@@ -916,6 +922,7 @@ private fun SettingTile(
   theme: GbTheme,
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
+  magicValue: Boolean = false,
   preview: @Composable BoxScope.() -> Unit,
 ) {
   val shape = RoundedCornerShape(22.dp)
@@ -957,9 +964,9 @@ private fun SettingTile(
     Spacer(Modifier.height(1.dp))
     Text(
       text = value,
-      color = Color.White.copy(alpha = 0.46f),
-      fontSize = 10.sp,
-      fontFamily = Sans,
+      color = if (magicValue) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.46f),
+      fontSize = if (magicValue) 14.sp else 10.sp,
+      fontFamily = if (magicValue) GbFonts.Magic else Sans,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = 18.dp, end = 4.dp, bottom = 2.dp),
@@ -1898,12 +1905,12 @@ private fun SoundTab(
     SectionHeading(
       icon = GbIcon.SOUND,
       title = "Sound & touch",
-      subtitle = "Real switch recordings bundled in the app — clicky blue, tactile brown, linear red, thocky, old PC and more — with dedicated space-bar and Enter samples. No downloads, ever.",
+      subtitle = "Real switch recordings bundled in the app — clicky blue, tactile brown, linear red, thocky, old PC and more — plus magical Wizarding chimes used automatically on Harry Potter themes. No downloads, ever.",
       theme = theme,
     )
     ToggleRow(
       title = "Key sounds",
-      description = "Play the selected switch sample on every key press. With the Keycap theme, System plays clicky Blues automatically.",
+      description = "Play the selected switch sample on every key press. With the Keycap theme, System plays clicky Blues automatically; Harry Potter themes play Wizarding chimes.",
       checked = settings.sound,
       theme = theme,
     ) { checked -> onUpdate { it.copy(sound = checked) } }
@@ -2773,9 +2780,9 @@ private fun ThemeTile(
     Text(
       text = candidate.title,
       color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
-      fontSize = 11.sp,
+      fontSize = if (candidate.isWizard) 14.sp else 11.sp,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-      fontFamily = Sans,
+      fontFamily = if (candidate.isWizard) GbFonts.Magic else Sans,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(horizontal = 2.dp),

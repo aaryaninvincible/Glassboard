@@ -380,6 +380,10 @@ fun GbIconView(
           }
         drawPath(tray, tint, style = stroke)
       }
+      GbIcon.SEARCH -> {
+        drawCircle(tint, radius = 0.25f * minDim, center = Offset(0.42f * w, 0.42f * h), style = stroke)
+        line(0.60f, 0.60f, 0.84f, 0.84f, stroke)
+      }
       GbIcon.NONE -> Unit
     }
   }

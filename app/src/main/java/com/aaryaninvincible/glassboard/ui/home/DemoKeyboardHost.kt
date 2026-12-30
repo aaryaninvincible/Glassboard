@@ -202,7 +202,7 @@ fun LiveKeyboardDock(
             runCatching { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
           }
           if (current.sound) {
-            previewSound.play(current.soundPack, current.theme.isMechanical, heavy, enter)
+            previewSound.play(current.soundPack, current.theme.isMechanical, heavy, enter, current.theme.isWizard)
           }
         }
 

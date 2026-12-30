@@ -13,6 +13,9 @@ object GbFonts {
   /** Space Mono: clean technical monospace for labels and secondary UI. */
   val Mono: FontFamily = FontFamily(Font(R.font.space_mono), Font(R.font.space_mono_bold, FontWeight.Bold))
 
+  /** Harry P: rough wizard-book display face used by the Harry Potter themes (Latin-only). */
+  val Magic: FontFamily = FontFamily(Font(R.font.harry_p))
+
   /** True for labels that can use the Latin-only dot font; other scripts keep system fallback. */
   fun dotOrFallback(text: String, fallback: FontFamily = FontFamily.SansSerif): FontFamily =
     if (text.all { it.code < 0x0250 }) Dot else fallback

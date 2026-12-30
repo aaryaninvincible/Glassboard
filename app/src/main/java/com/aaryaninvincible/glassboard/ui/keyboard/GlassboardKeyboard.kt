@@ -2,6 +2,7 @@ package com.aaryaninvincible.glassboard.ui.keyboard
 
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
+import android.graphics.Movie
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.VideoView
@@ -92,7 +93,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -157,9 +160,28 @@ internal fun fontFor(style: Int): FontFamily =
     else -> FontFamily.SansSerif
   }
 
-/** Keycap typography: the dotted Doto face only covers Latin; other scripts fall back to system. */
-private fun keyFontFor(style: Int, text: String): FontFamily =
-  if (style == 5) GbFonts.dotOrFallback(text, FontFamily.SansSerif) else fontFor(style)
+/**
+ * Keycap typography. Harry Potter themes use the bundled Harry P wizard face for Latin labels;
+ * the dotted Doto face only covers Latin; other scripts keep the system fallback.
+ */
+private fun keyFontFor(theme: GbTheme, style: Int, text: String): FontFamily =
+  when {
+    theme.isWizard && text.any { it.isLetter() } && text.all { it.code < 128 } -> GbFonts.Magic
+    style == 5 -> GbFonts.dotOrFallback(text, FontFamily.SansSerif)
+    else -> fontFor(style)
+  }
+
+/** Press effect bundled with a Harry Potter theme when the user hasn't picked one (4 = Off). */
+private fun themeBuiltInEffect(key: String): Int =
+  when (key) {
+    "GRYFFINDOR" -> 3
+    "SLYTHERIN" -> 12
+    "RAVENCLAW" -> 11
+    "HUFFLEPUFF" -> 3
+    "MOONRIDER" -> 11
+    "NIMBUS" -> 11
+    else -> TYPING_EFFECT_OFF
+  }
 
 /** Root coordinates of the current keyboard instance, so overlays use its local space in any host. */
 internal val LocalKeyboardRoot = staticCompositionLocalOf<LayoutCoordinates?> { null }
@@ -721,8 +743,8 @@ private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme) {
         }
       }
     }
-    // Harry Potter themes carry their own subtle ambient motion (embers, aurora, stars, bokeh)
-    // even when the user hasn't picked a backdrop animation explicitly.
+    // Harry Potter themes carry their own ambient motion (floating candles, serpents, thunderstorm,
+    // golden bokeh, stars) even when the user hasn't picked a backdrop animation explicitly.
     val ambientStyle = settings.bgAnimation.takeIf { it != 0 } ?: themeBuiltInAmbient(theme.key)
     if (ambientStyle != 0) {
       AnimatedBackdrop(ambientStyle, theme, settings.animationLevel)
@@ -733,12 +755,12 @@ private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme) {
 /** Ambient animation style bundled with a theme (0 = none). Matches BG_ANIM_NAMES indices. */
 private fun themeBuiltInAmbient(key: String): Int =
   when (key) {
-    "GRYFFINDOR" -> 6
-    "SLYTHERIN" -> 5
-    "RAVENCLAW" -> 2
-    "HUFFLEPUFF" -> 9
-    "MOONRIDER" -> 2
-    "NIMBUS" -> 6
+    "GRYFFINDOR" -> 10 // floating candles in the Great Hall
+    "SLYTHERIN" -> 11 // serpents in black-green
+    "RAVENCLAW" -> 12 // thunderstorm
+    "HUFFLEPUFF" -> 9 // golden bokeh
+    "MOONRIDER" -> 2 // drifting stars
+    "NIMBUS" -> 12 // storm flight
     else -> 0
   }
 
@@ -836,7 +858,15 @@ private fun AnimatedBackdrop(style: Int, theme: GbTheme, level: Int) {
  */
 @Composable
 internal fun AnimatedBackdropCanvas(style: Int, theme: GbTheme, strength: Float, modifier: Modifier = Modifier) {
-  val periodSeconds = if (style == 3 || style == 6 || style == 8) 5.2f else 8f
+  val periodSeconds =
+    when (style) {
+      3, 6, 8 -> 5.2f
+      10 -> 11f
+      11 -> 10f
+      12 -> 4.6f
+      13 -> 12f
+      else -> 8f
+    }
   var t by remember(style) { mutableFloatStateOf(0f) }
   LaunchedEffect(style) {
     // Style 0 is "off": keep the static frame and never start a frame clock.
@@ -1064,6 +1094,347 @@ internal fun DrawScope.drawAmbientMotion(style: Int, t: Float, theme: GbTheme, s
           radius = r,
           center = Offset(x, y),
         )
+      }
+    }
+    // 10 — Floating candles: enchanted candles bobbing in a dark hall with flickering flames.
+    10 -> {
+      drawRect(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(Color(0xFFFFC56B).copy(alpha = 0.14f * strength), Color.Transparent),
+            center = Offset(w * 0.5f, h * 0.4f),
+            radius = maxOf(w, h) * 0.7f,
+          )
+      )
+      val count = if (strength < 0.65f) 12 else 18
+      for (i in 0 until count) {
+        val seedX = ((i * 37 + 11) % 100) / 100f
+        val seedY = ((i * 53 + 7) % 100) / 100f
+        val depth = 0.55f + ((i * 19) % 7) / 10f
+        val phase = i * 1.37f
+        val x = (seedX * 1.08f - 0.04f + 0.025f * sin((t + phase * 0.11f) * 2f * PI.toFloat())) * w
+        val y = (0.08f + seedY * 0.82f + 0.018f * sin((t * 1.4f + phase) * 2f * PI.toFloat())) * h
+        val flicker = 0.82f + 0.18f * sin((t * 11f + phase) * 2f * PI.toFloat())
+        val cw = 4.2.dp.toPx() * depth
+        val ch = 15.dp.toPx() * depth
+        val haloR = 18.dp.toPx() * depth * flicker
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFFFFC56B).copy(alpha = 0.20f * strength),
+                  Color(0xFFFF9B3D).copy(alpha = 0.08f * strength),
+                  Color.Transparent,
+                ),
+              center = Offset(x, y + ch * 0.5f),
+              radius = haloR,
+            ),
+          radius = haloR,
+          center = Offset(x, y + ch * 0.5f),
+        )
+        drawRoundRect(
+          color = Color(0xFFFFF0D2).copy(alpha = (0.72f * strength).coerceIn(0f, 1f)),
+          topLeft = Offset(x - cw / 2f, y),
+          size = Size(cw, ch),
+          cornerRadius = CornerRadius(cw / 2f, cw / 2f),
+        )
+        drawRoundRect(
+          color = Color(0xFFFFE1AE).copy(alpha = 0.55f * strength),
+          topLeft = Offset(x - cw / 4f, y),
+          size = Size(cw * 0.35f, ch * 0.86f),
+          cornerRadius = CornerRadius(cw / 4f, cw / 4f),
+        )
+        drawLine(
+          Color(0xFF4A2B12).copy(alpha = 0.8f),
+          Offset(x, y),
+          Offset(x, y - 2.2.dp.toPx() * depth),
+          strokeWidth = 1.dp.toPx() * depth,
+        )
+        val flameCenter = Offset(x, y - 4.6.dp.toPx() * depth)
+        val flameR = 2.5.dp.toPx() * depth * flicker
+        drawPath(teardropPath(flameCenter, flameR * 1.5f), color = Color(0xFFFF8A1E).copy(alpha = 0.9f * strength))
+        drawPath(teardropPath(flameCenter + Offset(0f, flameR * 0.25f), flameR), color = Color(0xFFFFE79A).copy(alpha = 0.95f * strength))
+        drawCircle(
+          Color.White.copy(alpha = 0.9f * strength),
+          radius = flameR * 0.42f,
+          center = flameCenter + Offset(0f, flameR * 0.28f),
+        )
+      }
+    }
+    // 11 — Serpents: emerald snakes slithering through black-green mist.
+    11 -> {
+      drawRect(
+        brush =
+          Brush.verticalGradient(
+            colors =
+              listOf(
+                Color(0xFF02140C).copy(alpha = 0.55f * strength),
+                Color(0xFF031F12).copy(alpha = 0.25f * strength),
+                Color.Transparent,
+              )
+          )
+      )
+      for (i in 0 until 3) {
+        val cx = w * (0.25f + i * 0.3f) + sin((t + i * 0.3f) * 2f * PI.toFloat()) * w * 0.08f
+        val cy = h * (0.35f + i * 0.18f)
+        val rr = w * (0.32f + i * 0.06f)
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFF1FAF6E).copy(alpha = 0.16f * strength),
+                  Color(0xFF0A4A2D).copy(alpha = 0.06f * strength),
+                  Color.Transparent,
+                ),
+              center = Offset(cx, cy),
+              radius = rr,
+            ),
+          radius = rr,
+          center = Offset(cx, cy),
+        )
+      }
+      val segs = 26
+      val segStep = 4.6.dp.toPx()
+      val span = 1.7f
+      for (s in 0 until 5) {
+        val dir = if (s % 2 == 0) 1f else -1f
+        val speed = 1.05f + (s % 3) * 0.22f
+        val baseX = (((s * 0.23f + 0.15f + t * speed * dir) % span) + span) % span - 0.35f
+        val headX = baseX * w
+        val yBase = h * (0.18f + ((s * 37 + 13) % 70) / 100f)
+        val amp = h * (0.07f + (s % 3) * 0.022f)
+        val bodyColor = if (s % 2 == 0) Color(0xFF2ECC8F) else Color(0xFF1A9E6E)
+        var headY = yBase
+        for (k in segs downTo 0) {
+          val x = headX - dir * k * segStep
+          val wave = sin((x / w) * 7.5f * dir + t * 16f * PI.toFloat() + s * 1.7f)
+          val y = yBase + wave * amp + sin(t * 2f * PI.toFloat() + s) * 4.dp.toPx()
+          val f = k / segs.toFloat()
+          val r = (5.4f - 4.2f * f).dp.toPx() * (0.85f + 0.15f * strength)
+          drawCircle(
+            color = bodyColor.copy(alpha = ((0.82f - 0.35f * f) * strength).coerceIn(0f, 1f)),
+            radius = r,
+            center = Offset(x, y),
+          )
+          drawCircle(
+            color = Color(0xFFB8FFE0).copy(alpha = (0.35f * (1f - f) * strength).coerceIn(0f, 1f)),
+            radius = r * 0.36f,
+            center = Offset(x, y - r * 0.35f),
+          )
+          if (k == 0) headY = y
+        }
+        val flick = 0.5f + 0.5f * sin(t * 60f * PI.toFloat() + s)
+        if (flick > 0.45f) {
+          val tongueLen = 5.dp.toPx() * ((flick - 0.45f) / 0.55f)
+          val rootX = headX + dir * 4.dp.toPx()
+          drawLine(
+            Color(0xFFFF4D6D).copy(alpha = 0.9f * strength),
+            Offset(rootX, headY),
+            Offset(rootX + dir * tongueLen, headY - 1.1.dp.toPx()),
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round,
+          )
+          drawLine(
+            Color(0xFFFF4D6D).copy(alpha = 0.9f * strength),
+            Offset(rootX, headY),
+            Offset(rootX + dir * tongueLen, headY + 1.1.dp.toPx()),
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round,
+          )
+        }
+        val ex = headX + dir * 1.4.dp.toPx()
+        for (side in listOf(-1f, 1f)) {
+          val ey = headY + side * 1.7.dp.toPx()
+          drawCircle(Color(0xFFFFD84D).copy(alpha = 0.95f * strength), radius = 1.25.dp.toPx(), center = Offset(ex, ey))
+          drawCircle(Color(0xFF06130C).copy(alpha = 0.9f * strength), radius = 0.55.dp.toPx(), center = Offset(ex + dir * 0.35.dp.toPx(), ey))
+        }
+      }
+    }
+    // 12 — Thunderstorm: rain, rolling clouds and jagged lightning flashes.
+    12 -> {
+      drawRect(
+        brush =
+          Brush.verticalGradient(
+            listOf(
+              Color(0xFF0A1220).copy(alpha = 0.72f * strength),
+              Color(0xFF0C1A2E).copy(alpha = 0.45f * strength),
+              Color(0xFF050A12).copy(alpha = 0.65f * strength),
+            )
+          )
+      )
+      for (i in 0 until 5) {
+        val cx = w * (0.1f + i * 0.22f) + sin((t + i * 0.17f) * 2f * PI.toFloat()) * w * 0.05f
+        val cy = h * (0.12f + (i % 2) * 0.08f)
+        val r = w * (0.34f + (i % 3) * 0.06f)
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              listOf(
+                Color(0xFF4B5E7A).copy(alpha = 0.28f * strength),
+                Color(0xFF1E2A3D).copy(alpha = 0.10f * strength),
+                Color.Transparent,
+              ),
+              center = Offset(cx, cy),
+              radius = r,
+            ),
+          radius = r,
+          center = Offset(cx, cy),
+        )
+      }
+      val drops = if (strength < 0.65f) 40 else 64
+      for (i in 0 until drops) {
+        val sx = ((i * 73 + 5) % 100) / 100f
+        val sy = ((i * 41 + 9) % 100) / 100f
+        val speed = 2.6f + (i % 4) * 0.45f
+        val y = ((((sy + t * speed) % 1f) + 1f) % 1f) * h
+        val x = sx * w
+        val len = (14f + (i % 3) * 5f).dp.toPx()
+        drawLine(
+          Color(0xFFBDD7FF).copy(alpha = 0.24f * strength),
+          Offset(x, y),
+          Offset(x - len * 0.28f, y + len),
+          strokeWidth = 1.1.dp.toPx(),
+          cap = StrokeCap.Round,
+        )
+      }
+      fun strike(at: Float): Float {
+        var d = t - at
+        if (d < 0f) d += 1f
+        // A lightning flash lasts ~0.2s of real time and flickers twice as it fades.
+        if (d > 0.045f) return 0f
+        val base = 1f - d / 0.045f
+        return base * base * (0.7f + 0.3f * sin(d * 260f))
+      }
+      val f1 = strike(0.18f)
+      val f2 = strike(0.72f)
+      val flashA = maxOf(f1, f2)
+      if (flashA > 0.01f) {
+        drawRect(Color(0xFFDCEBFF).copy(alpha = (0.30f * flashA * strength).coerceIn(0f, 1f)))
+        val boltOrigin = if (f1 >= f2) 0.28f else 0.72f
+        val boltPath = Path()
+        val steps = 11
+        val topY = -h * 0.02f
+        val bottomY = h * 0.78f
+        var bx = w * boltOrigin
+        boltPath.moveTo(bx, topY)
+        for (step in 1..steps) {
+          val yy = topY + (bottomY - topY) * step / steps
+          val jitter = (((step * 53 + (boltOrigin * 100).toInt()) % 7) - 3) * w * 0.022f
+          bx += jitter * (if (step % 2 == 0) 1f else -1f)
+          boltPath.lineTo(bx, yy)
+        }
+        drawPath(
+          boltPath,
+          Color(0xFF9FD8FF).copy(alpha = (0.35f * flashA * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+        )
+        drawPath(
+          boltPath,
+          Color.White.copy(alpha = (0.95f * flashA * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+        )
+        val branch = Path()
+        branch.moveTo(w * boltOrigin + w * 0.03f, h * 0.30f)
+        branch.lineTo(w * boltOrigin + w * 0.10f, h * 0.42f)
+        branch.lineTo(w * boltOrigin + w * 0.06f, h * 0.52f)
+        drawPath(
+          branch,
+          Color(0xFFD6F0FF).copy(alpha = (0.8f * flashA * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+        )
+      }
+    }
+    // 13 — Haunted: creeping fog, pale wraiths and blinking eyes in the dark.
+    13 -> {
+      drawRect(
+        brush =
+          Brush.verticalGradient(
+            listOf(
+              Color(0xFF060A09).copy(alpha = 0.6f * strength),
+              Color(0xFF0B1512).copy(alpha = 0.3f * strength),
+              Color.Black.copy(alpha = 0.55f * strength),
+            )
+          )
+      )
+      for (i in 0 until 4) {
+        val sway = sin((t + i * 0.23f) * 2f * PI.toFloat()) * w * 0.12f
+        val cx = (i * 0.3f + 0.08f) * w + sway + ((t * 0.06f * (i + 1)) % 1f) * w * 0.12f
+        val cy = h * (0.55f + (i % 3) * 0.13f)
+        val rx = w * 0.42f
+        val ry = h * 0.16f
+        drawOval(
+          brush =
+            Brush.radialGradient(
+              listOf(
+                Color(0xFFA9D6C6).copy(alpha = 0.10f * strength),
+                Color(0xFF6FA590).copy(alpha = 0.04f * strength),
+                Color.Transparent,
+              ),
+              center = Offset(cx, cy),
+              radius = rx,
+            ),
+          topLeft = Offset(cx - rx, cy - ry),
+          size = Size(rx * 2f, ry * 2f),
+        )
+      }
+      for (g in 0 until 2) {
+        val gx = (((0.15f + g * 0.5f + t * (0.16f + g * 0.05f)) % 1.2f) - 0.1f) * w
+        val gy = h * (0.32f + g * 0.22f + 0.04f * sin((t * 2f + g) * 2f * PI.toFloat()))
+        val gr = 16.dp.toPx() * (0.9f + g * 0.25f)
+        val alpha = (0.20f + 0.08f * sin((t * 3f + g * 0.4f) * 2f * PI.toFloat())) * strength
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              listOf(Color(0xFFD9FFF2).copy(alpha = alpha), Color(0xFF7CC7B0).copy(alpha = alpha * 0.4f), Color.Transparent),
+              center = Offset(gx, gy),
+              radius = gr * 2f,
+            ),
+          radius = gr * 2f,
+          center = Offset(gx, gy),
+        )
+        for (k in 0 until 4) {
+          val tx = gx - (k + 1) * gr * 0.55f
+          val ty = gy + sin((t * 4f + k * 0.5f + g) * 2f * PI.toFloat()) * gr * 0.35f + k * gr * 0.15f
+          drawCircle(Color(0xFFBFF3E4).copy(alpha = (alpha * (0.55f - k * 0.1f)).coerceIn(0f, 1f)), radius = gr * (0.55f - k * 0.08f), center = Offset(tx, ty))
+        }
+        drawCircle(Color(0xFF0A0F0D).copy(alpha = 0.8f * strength), radius = gr * 0.14f, center = Offset(gx - gr * 0.26f, gy - gr * 0.12f))
+        drawCircle(Color(0xFF0A0F0D).copy(alpha = 0.8f * strength), radius = gr * 0.14f, center = Offset(gx + gr * 0.26f, gy - gr * 0.12f))
+      }
+      for (e in 0 until 6) {
+        val ex = (((e * 29 + 13) % 100) / 100f) * w
+        val ey = h * (0.22f + (((e * 47 + 7) % 100) / 100f) * 0.62f)
+        val cycle = sin((t * 2f + e * 0.31f) * 2f * PI.toFloat())
+        if (cycle > 0.15f) {
+          val open = ((cycle - 0.15f) / 0.85f).coerceIn(0f, 1f)
+          val eyeR = 2.1.dp.toPx()
+          val gap = 4.6.dp.toPx()
+          val tint = if (e % 3 == 0) Color(0xFFFF5A4A) else Color(0xFFD8FF9E)
+          for (side in listOf(-1f, 1f)) {
+            val cx = ex + side * gap * 0.5f
+            drawCircle(
+              brush =
+                Brush.radialGradient(
+                  listOf(tint.copy(alpha = 0.5f * open * strength), Color.Transparent),
+                  center = Offset(cx, ey),
+                  radius = eyeR * 3.6f,
+                ),
+              radius = eyeR * 3.6f,
+              center = Offset(cx, ey),
+            )
+            drawOval(
+              color = tint.copy(alpha = 0.95f * open * strength),
+              topLeft = Offset(cx - eyeR, ey - eyeR * 0.62f * open),
+              size = Size(eyeR * 2f, eyeR * 1.24f * open),
+            )
+            drawOval(
+              color = Color.Black.copy(alpha = 0.9f * open),
+              topLeft = Offset(cx - eyeR * 0.22f, ey - eyeR * 0.5f * open),
+              size = Size(eyeR * 0.44f, eyeR * 1.0f * open),
+            )
+          }
+        }
       }
     }
     else -> Unit
@@ -1419,13 +1790,13 @@ private fun GlassKey(
   val function = spec.kind == KeyKind.FUNCTION || spec.kind == KeyKind.SHIFT || spec.kind == KeyKind.BACKSPACE
   val space = spec.special == SpecialKey.SPACE
   val labelScale = settings.keyTextPercent / 100f
-  val keyFont = keyFontFor(settings.keyFont, label)
+  val keyFont = keyFontFor(theme, settings.keyFont, label)
   var pressed by remember(spec.id) { mutableStateOf(false) }
   // Each press bumps pressTick, which restarts the burst animation from 0 -> 1. Keeping the
   // animation independent of `pressed` lets fast taps finish their effect on release.
   val effect = remember { Animatable(1f) }
   var pressTick by remember { mutableIntStateOf(0) }
-  val effectStyle = settings.typingEffect
+  val effectStyle = settings.typingEffect.takeIf { it != TYPING_EFFECT_OFF } ?: themeBuiltInEffect(theme.key)
   val effectDuration =
     when (settings.animationLevel) {
       0 -> 260
@@ -2631,7 +3002,7 @@ private fun DrawScope.drawTypingEffect(
       }
 
       // 10 — Glitch: RGB-split outlines and jittering scan bars that settle on release.
-      else -> {
+      10 -> {
         val split = remaining * 7.dp.toPx()
         if (!outsideOnly) {
           drawPath(path = outline, color = accent.copy(alpha = remaining * 0.20f))
@@ -2656,6 +3027,149 @@ private fun DrawScope.drawTypingEffect(
             size = Size(bw, barH),
           )
         }
+      }
+
+      // 11 — Thunder: an electric flash and jagged lightning arcs crackling off the key.
+      11 -> {
+        val flash = remaining * remaining
+        if (!outsideOnly) {
+          drawPath(
+            path = outline,
+            brush =
+              Brush.radialGradient(
+                colors =
+                  listOf(
+                    Color(0xFFE6F6FF).copy(alpha = 0.62f * flash),
+                    Color(0xFF7CC8FF).copy(alpha = 0.26f * flash),
+                    Color.Transparent,
+                  ),
+                center = Offset(cx, cy),
+                radius = maxOf(w, h) * 0.62f,
+              ),
+          )
+        }
+        val glowR = maxOf(w, h) * (0.55f + 0.35f * p)
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFF9AD8FF).copy(alpha = 0.42f * remaining * strength),
+                  Color(0xFF4AA8FF).copy(alpha = 0.16f * remaining * strength),
+                  Color.Transparent,
+                ),
+              center = Offset(cx, cy),
+              radius = glowR,
+            ),
+          radius = glowR,
+          center = Offset(cx, cy),
+        )
+        val arcs = if (level == 0) 2 else 3
+        val reach = minDim * 0.5f + (10.dp.toPx() + 20.dp.toPx() * p) * strength
+        val stepIdx = (p * 60f).toInt()
+        for (a in 0 until arcs) {
+          val angle = (a * (360f / arcs) + 24f + stepIdx * 7f) * (PI.toFloat() / 180f)
+          val end = Offset(cx + cos(angle) * reach, cy + sin(angle) * reach)
+          val bolt = Path()
+          bolt.moveTo(cx, cy)
+          val segs = 5
+          val nx = -sin(angle)
+          val ny = cos(angle)
+          for (s in 1..segs) {
+            val f = s / segs.toFloat()
+            val off = (((a * 17 + s * 31 + stepIdx * 13) % 11) - 5) / 5f * 5.5.dp.toPx() * (1f - f * 0.35f)
+            bolt.lineTo(cx + (end.x - cx) * f + nx * off, cy + (end.y - cy) * f + ny * off)
+          }
+          val alpha = (remaining * strength).coerceIn(0f, 1f)
+          drawPath(
+            bolt,
+            Color(0xFF8FD4FF).copy(alpha = alpha * 0.55f),
+            style = Stroke(width = 5.5.dp.toPx() * remaining + 1.2.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawPath(
+            bolt,
+            Color.White.copy(alpha = alpha),
+            style = Stroke(width = (1.9f * remaining + 0.6f).dp.toPx(), cap = StrokeCap.Round),
+          )
+        }
+        drawPath(
+          outline,
+          Color(0xFFDDF3FF).copy(alpha = 0.85f * remaining * strength),
+          style = Stroke(width = (2.0f * remaining + 0.5f).dp.toPx()),
+        )
+        for (i in 0 until 5) {
+          val ang = i * 1.256f + p * 2.4f
+          val dist = reach * (0.55f + 0.45f * ((i * 37) % 10) / 10f)
+          drawCircle(
+            Color(0xFFEAF8FF).copy(alpha = (remaining * 0.9f).coerceIn(0f, 1f)),
+            radius = 1.6.dp.toPx() * strength,
+            center = Offset(cx + cos(ang) * dist, cy + sin(ang) * dist * 0.85f),
+          )
+        }
+      }
+
+      // 12 — Hex: emerald serpent-magic swirl and rising green sparks.
+      else -> {
+        val emerald = Color(0xFF2ECC8F)
+        val bright = Color(0xFFB9FFE2)
+        if (!outsideOnly) {
+          drawPath(
+            path = outline,
+            brush =
+              Brush.radialGradient(
+                colors =
+                  listOf(
+                    bright.copy(alpha = 0.42f * remaining),
+                    emerald.copy(alpha = 0.22f * remaining),
+                    Color.Transparent,
+                  ),
+                center = Offset(cx, cy),
+                radius = maxOf(w, h) * 0.65f,
+              ),
+          )
+        }
+        val grow = 14.dp.toPx() * strength * (1f - (1f - p) * (1f - p))
+        translate(-grow, -grow) {
+          drawPath(
+            path = keyPath(w + grow * 2f, h + grow * 2f, 0f, radiusPx + grow, shape),
+            color = emerald.copy(alpha = (remaining * 0.8f * strength).coerceIn(0f, 1f)),
+            style = Stroke(width = (2.4f * remaining + 0.6f).dp.toPx()),
+          )
+        }
+        val swirl = Path()
+        val steps = 26
+        for (i in 0..steps) {
+          val f = i / steps.toFloat()
+          val ang = (p * 2f * PI.toFloat() * 0.6f) + f * 1.6f * 2f * PI.toFloat() + 0.6f
+          val rad = (minDim * 0.30f + 18.dp.toPx() * p * strength) * (0.55f + 0.45f * f)
+          val x = cx + cos(ang) * rad * 1.15f
+          val y = cy + sin(ang) * rad * 0.78f
+          if (i == 0) swirl.moveTo(x, y) else swirl.lineTo(x, y)
+        }
+        drawPath(
+          swirl,
+          emerald.copy(alpha = (remaining * 0.55f * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round),
+        )
+        drawPath(
+          swirl,
+          bright.copy(alpha = (remaining * 0.9f * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+        )
+        for (i in 0 until 6) {
+          val fx = w * (0.14f + i * 0.145f) + sin(p * 7f + i) * 3.dp.toPx()
+          val fy = h * (0.78f - p * 0.55f) - (i % 3) * 5.dp.toPx()
+          drawCircle(
+            bright.copy(alpha = (remaining * 0.9f * strength).coerceIn(0f, 1f)),
+            radius = (1.2f + (i % 3) * 0.5f).dp.toPx(),
+            center = Offset(fx, fy),
+          )
+        }
+        drawPath(
+          outline,
+          bright.copy(alpha = (remaining * 0.7f * strength).coerceIn(0f, 1f)),
+          style = Stroke(width = 1.6.dp.toPx() * remaining + 0.4f),
+        )
       }
     }
   }
@@ -2691,7 +3205,7 @@ internal fun KeyGlassPreview(
   previewProgress: Float = 0f,
 ) {
   val theme = settings.theme
-  val style = settings.typingEffect
+  val style = settings.typingEffect.takeIf { it != TYPING_EFFECT_OFF } ?: themeBuiltInEffect(theme.key)
   var fx by remember { mutableFloatStateOf(1f) }
   LaunchedEffect(loopFx, style, settings.animationLevel) {
     if (!loopFx || style == TYPING_EFFECT_OFF) {
@@ -2735,7 +3249,7 @@ internal fun KeyGlassPreview(
     val enterInk = if (theme.isNothing) Color.White else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     val labelScale = settings.keyTextPercent / 100f
-    val keyFont = keyFontFor(settings.keyFont, label)
+    val keyFont = keyFontFor(theme, settings.keyFont, label)
     val tint =
       when {
         enter || active -> enterInk
@@ -2878,31 +3392,45 @@ private val QUICK_STICKERS =
     "🌟", "💥", "💯", "👑", "🪐", "🌙", "☄️", "🪶",
   )
 
+private val STICKER_SEARCH_ROWS = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+
 @Composable
 private fun StickerPanel(model: KeyboardUiModel, actions: KeyboardActions) {
   val theme = model.settings.theme
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var giphy by remember { mutableStateOf<List<GiphyStickers.Sticker>>(emptyList()) }
+  var kind by rememberSaveable { mutableIntStateOf(GiphyStickers.KIND_STICKERS) }
+  var query by rememberSaveable { mutableStateOf("") }
+  var searchOpen by rememberSaveable { mutableStateOf(false) }
+  var results by remember { mutableStateOf<List<GiphyStickers.Sticker>>(emptyList()) }
   var loading by remember { mutableStateOf(true) }
-  var hint by remember { mutableStateOf("Giphy · loading trending stickers…") }
+  var hint by remember { mutableStateOf("Loading trending…") }
 
-  LaunchedEffect(Unit) {
-    val list = GiphyStickers.trending()
-    giphy = list
+  LaunchedEffect(kind, query) {
+    loading = true
+    hint = if (query.isBlank()) "Loading trending…" else "Searching “${query.trim()}”…"
+    if (query.isNotBlank()) delay(350L)
+    val list = GiphyStickers.fetch(kind, query)
+    results = list
     loading = false
-    hint = if (list.isEmpty()) "Giphy offline · quick stickers still work" else "Giphy trending · tap to send"
+    hint =
+      when {
+        list.isNotEmpty() && query.isNotBlank() -> "${list.size} results for “${query.trim()}”"
+        list.isNotEmpty() -> "Trending · ${list.size} · tap to send"
+        query.isNotBlank() -> "No results for “${query.trim()}”"
+        else -> "Giphy offline · quick stickers still work"
+      }
   }
 
   Column(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp, top = 2.dp, bottom = 4.dp)) {
     Row(
-      modifier = Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 2.dp),
+      modifier = Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 2.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       GbIconView(GbIcon.SPARKLE, theme.accent, Modifier.size(12.dp))
       Text(
-        text = "STICKERS",
+        text = "STICKERS & GIFS",
         color = theme.ink(0.85f),
         fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
@@ -2920,59 +3448,258 @@ private fun StickerPanel(model: KeyboardUiModel, actions: KeyboardActions) {
         modifier = Modifier.weight(1f),
       )
     }
-    LazyVerticalGrid(
-      columns = GridCells.Fixed(4),
-      modifier = Modifier.weight(1f).fillMaxWidth(),
+    Spacer(Modifier.height(3.dp))
+    Row(
+      modifier = Modifier.fillMaxWidth().height(32.dp),
+      verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_quick_header") {
-        StickerSectionLabel("QUICK STICKERS · tap to insert", theme)
-      }
-      gridItems(QUICK_STICKERS, key = { "quick_$it" }) { sticker ->
-        QuickStickerTile(sticker, theme) { actions.insertEmoji(sticker) }
-      }
-      item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_giphy_header") {
-        StickerSectionLabel(
-          if (loading) "GIPHY STICKERS · loading…" else "GIPHY STICKERS · ${giphy.size}",
-          theme,
+      StickerTab("Stickers", kind == GiphyStickers.KIND_STICKERS, theme) { kind = GiphyStickers.KIND_STICKERS }
+      StickerTab("GIFs", kind == GiphyStickers.KIND_GIFS, theme) { kind = GiphyStickers.KIND_GIFS }
+      Row(
+        modifier =
+          Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .glassCard(theme, radiusDp = 12f, glassAlpha = 0.58f, selected = searchOpen, accentEdge = searchOpen)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { searchOpen = true }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        GbIconView(GbIcon.SEARCH, if (searchOpen) theme.accent else theme.ink(0.6f), Modifier.size(13.dp))
+        Text(
+          text =
+            if (query.isBlank()) "Search ${if (kind == GiphyStickers.KIND_GIFS) "GIFs" else "stickers"}…" else query,
+          color = if (query.isBlank()) theme.ink(0.45f) else theme.ink(0.92f),
+          fontSize = 10.sp,
+          fontFamily = Sans,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
         )
-      }
-      if (!loading && giphy.isEmpty()) {
-        item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_giphy_empty") {
-          Text(
-            "Couldn't reach Giphy. Check your connection and reopen Stickers.",
-            color = theme.ink(0.5f),
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-            fontFamily = Sans,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-          )
-        }
-      }
-      gridItems(giphy, key = { "giphy_${it.id}" }) { sticker ->
-        GiphyStickerTile(sticker, theme) {
-          scope.launch {
-            hint = "Downloading sticker…"
-            val path = GiphyStickers.download(sticker, File(context.cacheDir, "stickers"))
-            if (path != null) {
-              hint = "Sticker sent · Giphy trending"
-              actions.pasteImage(path)
-            } else {
-              hint = "Download failed · check connection"
-            }
+        if (query.isNotBlank() && !searchOpen) {
+          StickerPadButton(
+            theme = theme,
+            modifier = Modifier.size(20.dp),
+            onClick = { query = "" },
+          ) {
+            GbIconView(GbIcon.CLOSE, theme.ink(0.6f), Modifier.size(9.dp))
           }
         }
       }
     }
     Spacer(Modifier.height(4.dp))
-    Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-      GlassKey(KeyboardLayouts.abcKey(1.3f), model, actions, Modifier.weight(1.3f).fillMaxHeight())
-      GlassKey(KeyboardLayouts.backspace(1.45f), model, actions, Modifier.weight(1.45f).fillMaxHeight())
-      GlassKey(KeyboardLayouts.space(3.7f), model, actions, Modifier.weight(3.7f).fillMaxHeight())
-      GlassKey(KeyboardLayouts.enter(1.55f), model, actions, Modifier.weight(1.55f).fillMaxHeight())
+    if (searchOpen) {
+      StickerSearchPad(
+        query = query,
+        kind = kind,
+        theme = theme,
+        onQuery = { query = it },
+        onClose = { searchOpen = false },
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+      )
+    } else {
+      if (query.isBlank()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().height(42.dp).horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          QUICK_STICKERS.forEach { sticker ->
+            QuickStickerChip(sticker, theme) { actions.insertEmoji(sticker) }
+          }
+        }
+        Spacer(Modifier.height(4.dp))
+      }
+      LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_results_header") {
+          val label =
+            if (query.isBlank()) {
+              "GIPHY ${if (kind == GiphyStickers.KIND_GIFS) "GIFS" else "STICKERS"} · TRENDING"
+            } else {
+              "GIPHY ${if (kind == GiphyStickers.KIND_GIFS) "GIFS" else "STICKERS"} · “${query.trim()}”"
+            }
+          StickerSectionLabel(if (loading && results.isEmpty()) "$label · loading…" else "$label · ${results.size}", theme)
+        }
+        if (!loading && results.isEmpty()) {
+          item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_results_empty") {
+            Text(
+              text =
+                if (query.isBlank()) "Couldn't reach Giphy. Check your connection and tap the Stickers tab again."
+                else "No ${if (kind == GiphyStickers.KIND_GIFS) "GIFs" else "stickers"} found for “${query.trim()}”. Try another search.",
+              color = theme.ink(0.5f),
+              fontSize = 10.sp,
+              lineHeight = 14.sp,
+              fontFamily = Sans,
+              modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+          }
+        }
+        gridItems(results, key = { "${kind}_${it.id}" }) { sticker ->
+          GiphyStickerTile(sticker, theme) {
+            scope.launch {
+              hint = "Downloading ${if (kind == GiphyStickers.KIND_GIFS) "GIF" else "sticker"}…"
+              val path = GiphyStickers.download(sticker, File(context.cacheDir, "stickers"))
+              if (path != null) {
+                hint = "Sent · Giphy ${if (query.isBlank()) "trending" else "search"}"
+                actions.pasteImage(path)
+              } else {
+                hint = "Download failed · check connection"
+              }
+            }
+          }
+        }
+      }
+      Spacer(Modifier.height(4.dp))
+      Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        GlassKey(KeyboardLayouts.abcKey(1.3f), model, actions, Modifier.weight(1.3f).fillMaxHeight())
+        GlassKey(KeyboardLayouts.backspace(1.45f), model, actions, Modifier.weight(1.45f).fillMaxHeight())
+        GlassKey(KeyboardLayouts.space(3.7f), model, actions, Modifier.weight(3.7f).fillMaxHeight())
+        GlassKey(KeyboardLayouts.enter(1.55f), model, actions, Modifier.weight(1.55f).fillMaxHeight())
+      }
     }
   }
+}
+
+@Composable
+private fun StickerTab(label: String, selected: Boolean, theme: GbTheme, onClick: () -> Unit) {
+  Box(
+    modifier =
+      Modifier
+        .fillMaxHeight()
+        .glassCard(theme, radiusDp = 12f, glassAlpha = 0.58f, selected = selected, accentEdge = selected)
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .padding(horizontal = 11.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      color = if (selected) theme.accent else theme.ink(0.75f),
+      fontSize = 10.5.sp,
+      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+      fontFamily = Sans,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
+private fun StickerSearchPad(
+  query: String,
+  kind: Int,
+  theme: GbTheme,
+  onQuery: (String) -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .height(38.dp)
+          .glassCard(theme, radiusDp = 12f, glassAlpha = 0.6f, selected = true, accentEdge = true)
+          .clip(RoundedCornerShape(12.dp))
+          .padding(horizontal = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      GbIconView(GbIcon.SEARCH, theme.accent, Modifier.size(14.dp))
+      Text(
+        text =
+          if (query.isBlank()) "Search Giphy ${if (kind == GiphyStickers.KIND_GIFS) "GIFs" else "stickers"}…" else query,
+        color = if (query.isBlank()) theme.ink(0.45f) else theme.ink(0.95f),
+        fontSize = 13.sp,
+        fontFamily = Sans,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      if (query.isNotEmpty()) {
+        StickerPadButton(theme, Modifier.size(24.dp), onClick = { onQuery("") }) {
+          GbIconView(GbIcon.CLOSE, theme.ink(0.6f), Modifier.size(11.dp))
+        }
+      }
+    }
+    STICKER_SEARCH_ROWS.forEachIndexed { rowIndex, letters ->
+      Row(
+        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = if (rowIndex == 2) 12.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        letters.forEach { letter ->
+          StickerPadButton(
+            theme = theme,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            onClick = {
+              if (query.length < 40) onQuery(query + letter.lowercase())
+            },
+          ) {
+            Text(
+              text = letter.toString(),
+              color = theme.ink(0.9f),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              fontFamily = Sans,
+              maxLines = 1,
+            )
+          }
+        }
+        if (rowIndex == 2) {
+          StickerPadButton(
+            theme = theme,
+            modifier = Modifier.weight(1.5f).fillMaxHeight(),
+            onClick = { onQuery(query.dropLast(1)) },
+          ) {
+            GbIconView(GbIcon.BACKSPACE, theme.ink(0.86f), Modifier.size(17.dp))
+          }
+        }
+      }
+    }
+    Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      StickerPadButton(theme, Modifier.weight(1.3f).fillMaxHeight(), onClick = { onQuery("") }) {
+        Text("Clear", color = theme.ink(0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans, maxLines = 1)
+      }
+      StickerPadButton(
+        theme,
+        Modifier.weight(2.2f).fillMaxHeight(),
+        onClick = { if (query.length < 40) onQuery("$query ") },
+      ) {
+        Text("Space", color = theme.ink(0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans, maxLines = 1)
+      }
+      StickerPadButton(theme, Modifier.weight(1.5f).fillMaxHeight(), accent = true, onClick = onClose) {
+        Text("Search", color = theme.ink(0.95f), fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, maxLines = 1)
+      }
+    }
+  }
+}
+
+@Composable
+private fun StickerPadButton(
+  theme: GbTheme,
+  modifier: Modifier = Modifier,
+  accent: Boolean = false,
+  onClick: () -> Unit,
+  content: @Composable BoxScope.() -> Unit,
+) {
+  val interaction = remember { MutableInteractionSource() }
+  val pressed by interaction.collectIsPressedAsState()
+  Box(
+    modifier =
+      modifier
+        .glassCard(theme, radiusDp = 10f, glassAlpha = if (accent) 0.82f else 0.55f, selected = accent || pressed, accentEdge = accent || pressed)
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+    contentAlignment = Alignment.Center,
+    content = content,
+  )
 }
 
 @Composable
@@ -2984,52 +3711,78 @@ private fun StickerSectionLabel(text: String, theme: GbTheme) {
     fontWeight = FontWeight.Bold,
     letterSpacing = 1.2.sp,
     fontFamily = Sans,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
     modifier = Modifier.padding(vertical = 2.dp),
   )
 }
 
 @Composable
-private fun QuickStickerTile(emoji: String, theme: GbTheme, onClick: () -> Unit) {
-  Box(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .height(56.dp)
-        .glassCard(theme, radiusDp = 13f, glassAlpha = 0.58f)
-        .clip(RoundedCornerShape(13.dp))
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-    contentAlignment = Alignment.Center,
+private fun QuickStickerChip(emoji: String, theme: GbTheme, onClick: () -> Unit) {
+  StickerPadButton(
+    theme = theme,
+    modifier = Modifier.width(42.dp).fillMaxHeight(),
+    onClick = onClick,
   ) {
-    Text(text = emoji, fontSize = 26.sp, fontFamily = FontFamily.Default, maxLines = 1)
+    Text(text = emoji, fontSize = 21.sp, fontFamily = FontFamily.Default, maxLines = 1)
   }
 }
 
 @Composable
 private fun GiphyStickerTile(sticker: GiphyStickers.Sticker, theme: GbTheme, onClick: () -> Unit) {
-  val bitmap by
-    produceState<ImageBitmap?>(initialValue = null, sticker.previewUrl) {
-      value = GiphyStickers.loadPreview(sticker.previewUrl)
+  val movie by
+    produceState<Movie?>(initialValue = null, sticker.previewUrl) {
+      value = GiphyStickers.loadMovie(sticker.previewUrl)
     }
+  val interaction = remember { MutableInteractionSource() }
+  val pressed by interaction.collectIsPressedAsState()
   Box(
     modifier =
       Modifier
         .fillMaxWidth()
-        .height(56.dp)
-        .glassCard(theme, radiusDp = 13f, glassAlpha = 0.58f)
+        .height(62.dp)
+        .glassCard(theme, radiusDp = 13f, glassAlpha = 0.58f, selected = pressed, accentEdge = pressed)
         .clip(RoundedCornerShape(13.dp))
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
-    val image = bitmap
-    if (image != null) {
-      Image(
-        bitmap = image,
-        contentDescription = sticker.title,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxSize().padding(3.dp),
-      )
+    val loaded = movie
+    if (loaded != null) {
+      AnimatedGif(loaded, Modifier.fillMaxSize().padding(3.dp))
     } else {
       GbIconView(GbIcon.SPARKLE, theme.ink(0.4f), Modifier.size(18.dp))
+    }
+  }
+}
+
+/** Draws an animated GIF decoded with [Movie]; loops at its native frame timing. */
+@Composable
+private fun AnimatedGif(movie: Movie, modifier: Modifier = Modifier) {
+  var frameTime by remember(movie) { mutableIntStateOf(0) }
+  LaunchedEffect(movie) {
+    val duration = movie.duration().coerceAtLeast(1)
+    val start = withFrameNanos { it }
+    var last = 0L
+    while (isActive) {
+      withFrameNanos { now ->
+        if (now - last >= 50_000_000L) {
+          last = now
+          frameTime = (((now - start) / 1_000_000L) % duration).toInt()
+        }
+      }
+    }
+  }
+  Canvas(modifier) {
+    val mw = movie.width().toFloat()
+    val mh = movie.height().toFloat()
+    if (mw <= 0f || mh <= 0f) return@Canvas
+    val s = minOf(size.width / mw, size.height / mh)
+    if (s <= 0f) return@Canvas
+    translate((size.width - mw * s) / 2f, (size.height - mh * s) / 2f) {
+      scale(s, s, pivot = Offset.Zero) {
+        movie.setTime(frameTime)
+        movie.draw(drawContext.canvas.nativeCanvas, 0f, 0f)
+      }
     }
   }
 }

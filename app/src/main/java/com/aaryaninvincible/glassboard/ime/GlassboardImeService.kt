@@ -202,7 +202,7 @@ class GlassboardImeService :
           runCatching { rootView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
         }
         if (settings.sound) {
-          keySound.play(settings.soundPack, settings.theme.isMechanical, heavy, enter)
+          keySound.play(settings.soundPack, settings.theme.isMechanical, heavy, enter, settings.theme.isWizard)
         }
       }
 

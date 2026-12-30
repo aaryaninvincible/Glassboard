@@ -51,8 +51,20 @@ class KeySoundPlayer(context: Context) {
       start()
     }
 
-  fun play(pack: Int, mechanicalTheme: Boolean, heavyKey: Boolean = false, enterKey: Boolean = false) {
-    val effective = if (pack == PACK_SYSTEM && mechanicalTheme) PACK_BLUE else pack
+  fun play(
+    pack: Int,
+    mechanicalTheme: Boolean,
+    heavyKey: Boolean = false,
+    enterKey: Boolean = false,
+    wizardTheme: Boolean = false,
+  ) {
+    val effective =
+      when {
+        pack != PACK_SYSTEM -> pack
+        mechanicalTheme -> PACK_BLUE
+        wizardTheme -> PACK_MAGIC
+        else -> PACK_SYSTEM
+      }
     runCatching {
       if (effective == PACK_SYSTEM) {
         audioManager.playSoundEffect(
@@ -88,10 +100,13 @@ class KeySoundPlayer(context: Context) {
         0, R.raw.snd_blue, R.raw.snd_brown, R.raw.snd_red, R.raw.snd_black, R.raw.snd_thock, R.raw.snd_membrane,
         R.raw.snd_oldpc, R.raw.snd_chiclet, R.raw.snd_phone, R.raw.snd_mech, R.raw.snd_soft, R.raw.snd_metal,
         R.raw.snd_deep, R.raw.snd_shallow, R.raw.snd_typewriter, R.raw.snd_pop, R.raw.snd_laser, R.raw.snd_click,
+        R.raw.snd_magic_key,
       )
     // Packs 1..8 are real switch runs, so space bar and Enter get their own heavier recordings.
-    private val HEAVY_RES = intArrayOf(0) + IntArray(8) { R.raw.snd_space } + IntArray(10) { 0 }
-    private val ENTER_RES = intArrayOf(0) + IntArray(8) { R.raw.snd_enter } + IntArray(10) { 0 }
+    private val HEAVY_RES =
+      intArrayOf(0) + IntArray(8) { R.raw.snd_space } + IntArray(10) { 0 } + intArrayOf(R.raw.snd_magic_space)
+    private val ENTER_RES =
+      intArrayOf(0) + IntArray(8) { R.raw.snd_enter } + IntArray(10) { 0 } + intArrayOf(R.raw.snd_magic_enter)
 
     const val PACK_SYSTEM = 0
     const val PACK_BLUE = 1
@@ -112,8 +127,9 @@ class KeySoundPlayer(context: Context) {
     const val PACK_POP = 16
     const val PACK_LASER = 17
     const val PACK_CLICK = 18
+    const val PACK_MAGIC = 19
 
-    const val PACK_COUNT = 19
+    const val PACK_COUNT = 20
 
     /** Display metadata for every pack; list index == pack id. */
     val PACKS: List<SoundPack> =
@@ -137,6 +153,7 @@ class KeySoundPlayer(context: Context) {
         SoundPack(PACK_POP, "Bubble pop", "Playful"),
         SoundPack(PACK_LASER, "Laser zap", "Sci-fi"),
         SoundPack(PACK_CLICK, "UI click", "Minimal"),
+        SoundPack(PACK_MAGIC, "Wizarding chimes", "Magic bells · spell flourish"),
       )
 
     val PACK_NAMES: List<String> = PACKS.map { it.name }
