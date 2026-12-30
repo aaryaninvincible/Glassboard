@@ -18,7 +18,7 @@ import kotlin.system.exitProcess
  */
 object IntegrityGuard {
   private const val EXPECTED_PACKAGE = "com.aaryaninvincible.glassboard"
-  private const val RELEASE_CERT_SHA256 =
+  internal const val RELEASE_CERT_SHA256 =
     "d18a0c9297d5f18389db9c69898d79078157ef557543baa7efd7beef46828344"
 
   @Volatile private var verified = false

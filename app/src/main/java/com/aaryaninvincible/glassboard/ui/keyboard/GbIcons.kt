@@ -367,6 +367,19 @@ fun GbIconView(
         line(0.27f, 0.62f, 0.55f, 0.62f, thin)
         line(0.27f, 0.72f, 0.45f, 0.72f, thin)
       }
+      GbIcon.UPDATE -> {
+        line(0.5f, 0.16f, 0.5f, 0.62f, stroke)
+        line(0.31f, 0.45f, 0.5f, 0.63f, stroke)
+        line(0.69f, 0.45f, 0.5f, 0.63f, stroke)
+        val tray =
+          Path().apply {
+            moveTo(0.18f * w, 0.66f * h)
+            lineTo(0.18f * w, 0.82f * h)
+            lineTo(0.82f * w, 0.82f * h)
+            lineTo(0.82f * w, 0.66f * h)
+          }
+        drawPath(tray, tint, style = stroke)
+      }
       GbIcon.NONE -> Unit
     }
   }

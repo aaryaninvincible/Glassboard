@@ -70,6 +70,8 @@ data class SettingsState(
   val keyPopups: Boolean = true,
   val haptics: Boolean = true,
   val sound: Boolean = false,
+  /** Giphy stickers in the keyboard (requires API key: jbzfFsThPIRa3QPpzzD7z3C5tdJoAmhY) */
+  val sticker: Boolean = false,
   val clipboardHistory: Boolean = true,
   val incognito: Boolean = false,
   /** 0 English, 1 Spanish, 2 French, 3 German, 4 Portuguese, 5 Italian, 6 Russian, 7 Hindi, 8 Indonesian, 9 Turkish. */
@@ -167,6 +169,7 @@ class SettingsStore internal constructor(
       .putBoolean(KEY_DOUBLE_SPACE, next.doubleSpacePeriod)
       .putBoolean(KEY_POPUPS, next.keyPopups)
       .putBoolean(KEY_HAPTICS, next.haptics)
+      .putBoolean(KEY_STICKER, next.sticker)
       .putBoolean(KEY_SOUND, next.sound)
       .putBoolean(KEY_CLIPBOARD, next.clipboardHistory)
       .putBoolean(KEY_INCOGNITO, next.incognito)
@@ -367,6 +370,7 @@ class SettingsStore internal constructor(
       sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
       clipboardHistory = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboardHistory),
       incognito = prefs.getBoolean(KEY_INCOGNITO, defaults.incognito),
+      sticker = prefs.getBoolean(KEY_STICKER, defaults.sticker),
       language = prefs.getInt(KEY_LANGUAGE, defaults.language),
       floating = prefs.getBoolean(KEY_FLOATING, defaults.floating),
       floatingX = prefs.getInt(KEY_FLOATING_X, defaults.floatingX),
@@ -419,6 +423,7 @@ class SettingsStore internal constructor(
       rgbMode = rgbMode.coerceIn(0, 3),
       soundPack = soundPack.coerceIn(0, com.aaryaninvincible.glassboard.ui.keyboard.KeySoundPlayer.PACK_COUNT - 1),
       backgroundKind = backgroundKind.coerceIn(0, 2),
+      sticker = sticker,
       bgAnimation = bgAnimation.coerceIn(0, 9),
       bgDim = bgDim.coerceIn(0, 85),
       language = language.coerceIn(0, 9),
@@ -547,6 +552,7 @@ class SettingsStore internal constructor(
     private const val KEY_POPUPS = "key_popups"
     private const val KEY_HAPTICS = "haptics"
     private const val KEY_SOUND = "sound"
+    private const val KEY_STICKER = "sticker"
     private const val KEY_CLIPBOARD = "clipboard_history"
     private const val KEY_INCOGNITO = "incognito"
     private const val KEY_LANGUAGE = "language"

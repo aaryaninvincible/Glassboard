@@ -56,12 +56,15 @@ import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardEngine
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardFeedback
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardUiModel
 import com.aaryaninvincible.glassboard.ui.theme.GlassboardTheme
+import com.aaryaninvincible.glassboard.update.UpdateManager
+import com.aaryaninvincible.glassboard.update.toBanner
 import java.io.File
 
 /**
  * Glassboard's InputMethodService. It hosts the shared Compose keyboard, bridges it to the focused
- * editor through [InputConnection], captures clipboard history only while visible, and owns no
- * network code or permissions.
+ * editor through [InputConnection], captures clipboard history only while visible, and exposes the
+ * small update strip. Typing data never leaves the device; the only network traffic is the in-app
+ * GitHub release check owned by [UpdateManager].
  */
 class GlassboardImeService :
   InputMethodService(),
@@ -164,7 +167,13 @@ class GlassboardImeService :
         if (info != null) {
           val committed =
             runCatching {
-              val description = ClipDescription("Glassboard screenshot", arrayOf("image/jpeg"))
+              val mime =
+                when {
+                  file.name.endsWith(".gif", ignoreCase = true) -> "image/gif"
+                  file.name.endsWith(".png", ignoreCase = true) -> "image/png"
+                  else -> "image/jpeg"
+                }
+              val description = ClipDescription("Glassboard image", arrayOf(mime))
               val contentInfo = InputContentInfoCompat(uri, description, null)
               InputConnectionCompat.commitContent(
                 ic,
@@ -248,6 +257,7 @@ class GlassboardImeService :
           val snippets by prefs.snippets.collectAsState()
           val clips by prefs.clips.collectAsState()
           val recentEmojis by prefs.recentEmojis.collectAsState()
+          val updateState by UpdateManager.state.collectAsState()
           val adaptiveTheme by remember(engine) { derivedStateOf { engine.state.adaptiveTheme } }
           val adaptive = adaptiveTheme
           val effectiveSettings = if (settings.adaptiveTheme && adaptive != null) settings.copy(theme = adaptive) else settings
@@ -262,6 +272,14 @@ class GlassboardImeService :
               model = model,
               actions = engine,
               bottomInset = bottomInset,
+              floatingSupported = true,
+              onFloatingChanged = { floating -> setFloatingMode(floating) },
+              onFloatingBounds = { left, top, right, bottom ->
+                floatingBounds.set(left, top, right, bottom)
+                if (floatingActive) refreshFloatingInsets()
+              },
+              updateBanner = updateState.toBanner(),
+              onUpdateClick = { UpdateManager.startUpdate(this@GlassboardImeService) },
             )
           }
         }
@@ -295,6 +313,8 @@ class GlassboardImeService :
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
     super.onStartInputView(info, restarting)
     val editorInfo = info ?: currentInputEditorInfo
+    // Re-apply the window mode on every show: a previous session may have left the other layout.
+    setFloatingMode(prefs.settings.value.floating, force = true)
     engine.startInput(
       password = isPrivateEditor(editorInfo),
       autoCaps = editorInfo?.initialCapsMode != 0,
@@ -308,6 +328,10 @@ class GlassboardImeService :
       clipboardListening = true
     }
     lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    // Pick up the latest release check (throttled), and auto-resume an update that was waiting
+    // for the install-permission screen.
+    UpdateManager.checkIfStale(this)
+    UpdateManager.resumePending(this)
   }
 
   override fun onFinishInputView(finishingInput: Boolean) {
@@ -334,8 +358,8 @@ class GlassboardImeService :
 
   override fun onEvaluateFullscreenMode(): Boolean = false
 
-  private fun setFloatingMode(floating: Boolean) {
-    if (floatingActive == floating) return
+  private fun setFloatingMode(floating: Boolean, force: Boolean = false) {
+    if (!force && floatingActive == floating) return
     floatingActive = floating
     val win = window?.window ?: return
     if (floating) {

@@ -6,7 +6,7 @@ import com.aaryaninvincible.glassboard.data.ClipItem
 import com.aaryaninvincible.glassboard.data.Snippet
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 
-enum class Panel { LETTERS, SYMBOLS, SYMBOLS_2, EMOJI, CLIPBOARD, TOOLS, DICTIONARY, TRANSLATE }
+enum class Panel { LETTERS, SYMBOLS, SYMBOLS_2, EMOJI, STICKERS, CLIPBOARD, TOOLS, DICTIONARY, TRANSLATE }
 
 /** Quick toggles shown in the keyboard's Tools grid. */
 enum class QuickOption {
@@ -24,6 +24,7 @@ enum class QuickOption {
   RESIZE_HANDLES,
   SUGGESTION_STRIP,
   FLOATING,
+  STICKER, // Giphy stickers
 }
 
 enum class ShiftState { OFF, ON, CAPS }
@@ -75,6 +76,7 @@ enum class GbIcon {
   GRID,
   MORE,
   FLOAT,
+  UPDATE,
 }
 
 @Immutable

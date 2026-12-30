@@ -375,7 +375,8 @@ class KeyboardEngine(
       updateSuggestions()
     } else {
       // Deleting committed text: the next word is a manual rewrite, so leave it exactly typed.
-      suppressAutoCorrect = true
+      // Backspace at the very start of the field deletes nothing and must not disable autocorrect.
+      if (editor.textBeforeCursor(1).isNotEmpty()) suppressAutoCorrect = true
       editor.deleteBackwardCodePoint()
       lastWord = null
       updateSuggestions()
@@ -637,9 +638,12 @@ class KeyboardEngine(
 
   override fun openPanel(panel: Panel) {
     feedback.tap()
+    val previous = state.panel
     val next = if (state.panel == panel && panel != Panel.LETTERS) Panel.LETTERS else panel
     state = state.copy(panel = next, popup = null, accent = null, cursorMode = false)
     if (next == Panel.CLIPBOARD) feedback.requestClipboardCapture()
+    if (next == Panel.STICKERS) prefs.update { it.copy(sticker = true) }
+    else if (previous == Panel.STICKERS) prefs.update { it.copy(sticker = false) }
   }
 
   override fun insertEmoji(emoji: String) {
@@ -695,6 +699,7 @@ class KeyboardEngine(
         QuickOption.RESIZE_HANDLES -> s.copy(resizeHandles = !s.resizeHandles)
         QuickOption.SUGGESTION_STRIP -> s.copy(showSuggestionStrip = !s.showSuggestionStrip)
         QuickOption.FLOATING -> s.copy(floating = !s.floating, oneHand = if (!s.floating) s.oneHand else 0)
+        QuickOption.STICKER -> s.copy(sticker = !s.sticker)
       }
     }
     updateSuggestions()

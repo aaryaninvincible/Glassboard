@@ -95,6 +95,9 @@ import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 import com.aaryaninvincible.glassboard.ui.theme.GlassboardTheme
 import com.aaryaninvincible.glassboard.ui.theme.resolvedBaseTheme
+import com.aaryaninvincible.glassboard.update.UpdateManager
+import com.aaryaninvincible.glassboard.update.UpdatePhase
+import com.aaryaninvincible.glassboard.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -103,7 +106,7 @@ import kotlin.math.sin
 data class ImeStatus(val enabled: Boolean, val selected: Boolean)
 
 private val Sans = GbFonts.Mono
-private const val APP_VERSION = "1.2.0"
+private const val APP_VERSION = "1.3.1"
 private const val PORTFOLIO_URL = "https://aaryaninvincible-portfolio.vercel.app"
 private const val PORTFOLIO_LABEL = "aaryaninvincible-portfolio.vercel.app"
 
@@ -180,6 +183,8 @@ fun HomeScreen(
     page = 1
     dockCollapsed = false
   }
+  val updateState by UpdateManager.state.collectAsState()
+  var showUpdate by rememberSaveable { mutableStateOf(false) }
 
   GlassboardTheme(theme = theme) {
     // Plain true-black AMOLED canvas — no wallpaper, no drifting drops.
@@ -220,12 +225,14 @@ fun HomeScreen(
               snippets = snippets,
               theme = theme,
               dockCollapsed = dockCollapsed,
+              updateState = updateState,
               onEnableKeyboard = onEnableKeyboard,
               onChooseKeyboard = onChooseKeyboard,
               onRefreshStatus = onRefreshStatus,
               onOpenStudio = openStudio,
               onTogglePreview = { dockCollapsed = !dockCollapsed },
               onPlayPack = playPack,
+              onOpenUpdate = { showUpdate = true },
             )
           }
         }
@@ -237,9 +244,11 @@ fun HomeScreen(
             onToggleCollapsed = { dockCollapsed = !dockCollapsed },
             onOpenStudio = { openStudio(TAB_THEME) },
             soundPlayer = soundPreview,
+            onOpenUpdates = { showUpdate = true },
           )
         }
       }
+      if (showUpdate) UpdateDialog(onDismiss = { showUpdate = false })
     }
   }
 }
@@ -253,12 +262,14 @@ private fun OverviewPage(
   snippets: List<Snippet>,
   theme: GbTheme,
   dockCollapsed: Boolean,
+  updateState: UpdateState,
   onEnableKeyboard: () -> Unit,
   onChooseKeyboard: () -> Unit,
   onRefreshStatus: () -> Unit,
   onOpenStudio: (Int) -> Unit,
   onTogglePreview: () -> Unit,
   onPlayPack: (Int) -> Unit,
+  onOpenUpdate: () -> Unit,
 ) {
   val listState = rememberLazyListState()
   val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -269,7 +280,9 @@ private fun OverviewPage(
     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = statusTop + 6.dp, bottom = 14.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    item(key = "topbar") { TopBar(imeStatus = imeStatus, theme = theme, onRefreshStatus = onRefreshStatus) }
+    item(key = "topbar") {
+      TopBar(imeStatus = imeStatus, theme = theme, updateState = updateState, onRefreshStatus = onRefreshStatus, onOpenUpdate = onOpenUpdate)
+    }
     if (!imeStatus.selected) {
       item(key = "activate") {
         ActivateCard(
@@ -296,8 +309,10 @@ private fun OverviewPage(
         kbTheme = kbTheme,
         snippets = snippets,
         theme = theme,
+        updateVersion = if (updateState.hasUpdate) updateState.info?.versionName else null,
         onOpenStudio = onOpenStudio,
         onPlayPack = onPlayPack,
+        onOpenUpdate = onOpenUpdate,
       )
     }
     if (imeStatus.selected) {
@@ -306,7 +321,7 @@ private fun OverviewPage(
     item(key = "credit") { CreditCard(theme) }
     item(key = "footer") {
       Text(
-        text = "Glassboard $APP_VERSION · offline keyboard for Android\nDesigned & developed by aaryaninvincible · no accounts, no ads, no tracking",
+        text = "Glassboard $APP_VERSION · offline-first keyboard for Android\nDesigned & developed by aaryaninvincible · no accounts, no ads, no tracking",
         color = Color.White.copy(alpha = 0.38f),
         fontSize = 10.5.sp,
         lineHeight = 15.sp,
@@ -319,7 +334,13 @@ private fun OverviewPage(
 }
 
 @Composable
-private fun TopBar(imeStatus: ImeStatus, theme: GbTheme, onRefreshStatus: () -> Unit) {
+private fun TopBar(
+  imeStatus: ImeStatus,
+  theme: GbTheme,
+  updateState: UpdateState,
+  onRefreshStatus: () -> Unit,
+  onOpenUpdate: () -> Unit,
+) {
   Row(
     modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -351,7 +372,57 @@ private fun TopBar(imeStatus: ImeStatus, theme: GbTheme, onRefreshStatus: () -> 
         fontFamily = Sans,
       )
     }
+    UpdateButton(updateState, theme, onOpenUpdate)
+    Spacer(Modifier.width(7.dp))
     StatusPill(imeStatus, theme, onRefreshStatus)
+  }
+}
+
+/** Header update indicator: a subtle round button, turning into an accented version pill when a release is known. */
+@Composable
+private fun UpdateButton(state: UpdateState, theme: GbTheme, onClick: () -> Unit) {
+  val version = state.info?.versionName
+  val available = state.hasUpdate && version != null
+  val checking = state.phase == UpdatePhase.CHECKING
+  Row(
+    modifier =
+      Modifier
+        .height(30.dp)
+        .glassCard(theme, radiusDp = 15f, glassAlpha = 0.6f, selected = available, accentEdge = available)
+        .clip(RoundedCornerShape(15.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .padding(horizontal = if (available && version != null) 9.dp else 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      GbIconView(
+        icon = GbIcon.UPDATE,
+        tint = if (available) theme.accent else Color.White.copy(alpha = if (checking) 0.4f else 0.72f),
+        modifier = Modifier.size(14.dp),
+        strokeScale = 1.15f,
+      )
+      if (available && !checking) {
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.TopEnd)
+              .size(5.dp)
+              .clip(CircleShape)
+              .background(theme.accent3)
+        )
+      }
+    }
+    if (available && version != null) {
+      Text(
+        text = "v$version",
+        color = theme.accent,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = Sans,
+        maxLines = 1,
+      )
+    }
   }
 }
 
@@ -398,7 +469,7 @@ private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Uni
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
       Box(Modifier.size(5.dp).clip(CircleShape).background(theme.accent))
       Text(
-        text = "NOTHING STYLE · AMOLED · 100% OFFLINE",
+        text = "NOTHING STYLE · AMOLED · OFFLINE-FIRST",
         color = theme.accent.copy(alpha = 0.92f),
         fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
@@ -423,7 +494,7 @@ private fun Hero(theme: GbTheme, dockCollapsed: Boolean, onOpenStudio: () -> Uni
     Text(
       text =
         "${GbTheme.ALL.size} themes · ${FX_NAMES.size - 1} press effects · ${BG_ANIM_NAMES.size - 1} ambient backdrops · " +
-          "${KeySoundPlayer.PACK_COUNT} real switch-sound packs. 100% offline, nothing leaves your phone.",
+          "${KeySoundPlayer.PACK_COUNT} real switch-sound packs. Typing is 100% offline — the only network use is checking GitHub for Glassboard updates.",
       color = Color.White.copy(alpha = 0.64f),
       fontSize = 12.sp,
       lineHeight = 17.sp,
@@ -525,7 +596,7 @@ private fun ActivateCard(
       Text(
         text =
           if (imeStatus.selected) "Some phones hide the keys until you tap a text field."
-          else "Android may show a privacy notice — Glassboard requests no permissions at all.",
+          else "Android may show a privacy notice — Glassboard never collects what you type.",
         color = Color.White.copy(alpha = 0.45f),
         fontSize = 10.5.sp,
         lineHeight = 14.sp,
@@ -674,8 +745,10 @@ private fun SettingsGrid(
   kbTheme: GbTheme,
   snippets: List<Snippet>,
   theme: GbTheme,
+  updateVersion: String?,
   onOpenStudio: (Int) -> Unit,
   onPlayPack: (Int) -> Unit,
+  onOpenUpdate: () -> Unit,
 ) {
   val packName = KeySoundPlayer.PACKS.getOrNull(settings.soundPack)?.name ?: "System"
   val rowGap = Arrangement.spacedBy(10.dp)
@@ -805,10 +878,17 @@ private fun SettingsGrid(
       }
     }
     Row(horizontalArrangement = rowGap) {
-      SettingTile("Privacy", "0 permissions · no internet", GbIcon.SHIELD, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_PRIVACY) }) {
+      SettingTile("Privacy", "offline typing · GitHub updates only", GbIcon.SHIELD, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_PRIVACY) }) {
         PrivacyTilePreview(theme)
       }
-      SettingTile("About Glassboard", "v1.0 · by aaryaninvincible", GbIcon.DROP, theme, Modifier.weight(1f), onClick = { onOpenStudio(TAB_ABOUT) }) {
+      SettingTile(
+        "About Glassboard",
+        if (updateVersion != null) "Update v$updateVersion available" else "v$APP_VERSION · by aaryaninvincible",
+        if (updateVersion != null) GbIcon.UPDATE else GbIcon.DROP,
+        theme,
+        Modifier.weight(1f),
+        onClick = { if (updateVersion != null) onOpenUpdate() else onOpenStudio(TAB_ABOUT) },
+      ) {
         Box(
           modifier =
             Modifier
@@ -1013,11 +1093,11 @@ private fun PrivacyTilePreview(theme: GbTheme) {
     }
     Column {
       Text(text = "0", color = theme.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, lineHeight = 17.sp)
-      Text(text = "permissions", color = Color.White.copy(alpha = 0.46f), fontSize = 8.5.sp, fontFamily = Sans)
+      Text(text = "trackers", color = Color.White.copy(alpha = 0.46f), fontSize = 8.5.sp, fontFamily = Sans)
     }
     Column {
       Text(text = "100%", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, lineHeight = 17.sp)
-      Text(text = "offline", color = Color.White.copy(alpha = 0.46f), fontSize = 8.5.sp, fontFamily = Sans)
+      Text(text = "on-device", color = Color.White.copy(alpha = 0.46f), fontSize = 8.5.sp, fontFamily = Sans)
     }
   }
 }
@@ -1279,6 +1359,14 @@ private val THEME_GROUPS =
     ),
     ThemeGroup("RGB GAMING", listOf(GbTheme.RGB)),
     ThemeGroup("MECHANICAL", listOf(GbTheme.KEYCAP)),
+    ThemeGroup(
+      "HARRY POTTER HOUSES",
+      listOf(GbTheme.GRYFFINDOR, GbTheme.SLYTHERIN, GbTheme.RAVENCLAW, GbTheme.HUFFLEPUFF),
+    ),
+    ThemeGroup(
+      "HARRY POTTER MAGIC",
+      listOf(GbTheme.MOONRIDER, GbTheme.NIMBUS),
+    ),
     ThemeGroup("LIGHT MODE", GbTheme.LIGHT),
     ThemeGroup("YOUR THEME", listOf(GbTheme.CUSTOM)),
   )
@@ -1292,7 +1380,7 @@ private fun ThemeTab(settings: SettingsState, theme: GbTheme, onUpdate: ((Settin
     SectionHeading(
       icon = GbIcon.PALETTE,
       title = "Themes",
-      subtitle = "${GbTheme.ALL.size} palettes — dark glass, animated RGB gaming, sculpted mechanical keycaps, seven light modes and your own custom colours.",
+      subtitle = "${GbTheme.ALL.size} palettes — dark glass, animated RGB gaming, mechanical keycaps, six Harry Potter house & magic themes, seven light modes and your own custom colours.",
       theme = theme,
     )
     THEME_GROUPS.forEach { group ->
@@ -1900,7 +1988,7 @@ private fun SoundTab(
       }
     }
     Text(
-      text = "Switch sounds are real recordings from casper.tw/sound-effects/keyboard-typing (free to use), shipped offline inside the app. No network access is used or needed.",
+      text = "Switch sounds are real recordings from casper.tw/sound-effects/keyboard-typing (free to use), shipped offline inside the app. Playing them never touches the network.",
       color = Color.White.copy(alpha = 0.42f),
       fontSize = 10.sp,
       lineHeight = 14.5.sp,
@@ -2155,23 +2243,25 @@ private fun PrivacyTab(
     SectionHeading(
       icon = GbIcon.SHIELD,
       title = "Private by design",
-      subtitle = "Glassboard is built to work with the internet switched off — forever.",
+      subtitle = "Typing never leaves your phone. Network access exists only for GitHub updates.",
       theme = theme,
     )
     Spacer(Modifier.height(12.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      StatTile("0", "network permissions", theme, Modifier.weight(1f))
       StatTile("0", "ads or trackers", theme, Modifier.weight(1f))
       StatTile("$clipCount", "clips on device", theme, Modifier.weight(1f))
+      StatTile("$learnedCount", "learned words", theme, Modifier.weight(1f))
     }
     Spacer(Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      StatTile("$learnedCount", "learned words", theme, Modifier.weight(1f))
-      StatTile("100%", "offline features", theme, Modifier.weight(1f))
-      StatTile("0 KB", "data uploaded", theme, Modifier.weight(1f))
+      StatTile("100%", "typing on-device", theme, Modifier.weight(1f))
+      StatTile("0 KB", "typing uploaded", theme, Modifier.weight(1f))
+      StatTile("1", "update host (GitHub)", theme, Modifier.weight(1f))
     }
     Spacer(Modifier.height(14.dp))
-    PrivacyPoint("No INTERNET permission is declared in the manifest, so the app cannot make a network request even in theory.")
+    PrivacyPoint("INTERNET is declared only so Glassboard can check GitHub Releases for a newer version and, when you tap Update, download that release APK. Nothing you type, copy or save is ever uploaded.")
+    PrivacyPoint("Updates are fetched only from github.com/aaryaninvincible/Glassboard over HTTPS, and an APK is refused unless its signature matches Glassboard's pinned release certificate.")
+    PrivacyPoint("REQUEST_INSTALL_PACKAGES lets Glassboard hand a verified update to Android's installer; Android asks you to allow unknown app sources the first time.")
     PrivacyPoint("Dictionary, suggestions, typo fixes, next-word predictions, emoji, snippets, sounds, themes and clipboard history all live on this phone.")
     PrivacyPoint("Clipboard capture runs only while the keyboard is visible. It pauses in password fields and incognito mode, and ignores clips that apps mark as sensitive.")
     PrivacyPoint("Screenshots you copy are saved only in Glassboard's private app storage and never leave the phone. Attaching one shares just that single image with the app you are typing in.")
@@ -2245,6 +2335,7 @@ private fun PrivacyPoint(text: String) {
 private fun AboutTab(theme: GbTheme, onBack: () -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     CreditCard(theme)
+    AboutUpdateCard(theme)
     GlassSection(theme) {
       SectionHeading(
         icon = GbIcon.DROP,
@@ -2256,8 +2347,9 @@ private fun AboutTab(theme: GbTheme, onBack: () -> Unit) {
       AboutRow("Version", APP_VERSION, theme)
       AboutRow("Package", "com.aaryaninvincible.glassboard", theme)
       AboutRow("Built with", "Kotlin · Jetpack Compose · Canvas", theme)
-      AboutRow("Permissions", "None — no INTERNET permission declared", theme)
-      AboutRow("Themes", "${GbTheme.ALL.size} palettes incl. RGB, Keycap and Custom", theme)
+      AboutRow("Permissions", "INTERNET for GitHub updates · install handoff only", theme)
+      AboutRow("Updates", "GitHub Releases · APK signature verified before install", theme)
+      AboutRow("Themes", "${GbTheme.ALL.size} palettes incl. RGB, Keycap, Custom and Harry Potter houses", theme)
       AboutRow("Press FX", "${FX_NAMES.size - 1} effects · inside / outside / both", theme)
       AboutRow("Backdrops", "${BG_ANIM_NAMES.size - 1} ambient animations + photo / video", theme)
       AboutRow("Sound packs", "${KeySoundPlayer.PACK_COUNT} packs · real switch recordings", theme)
@@ -2272,6 +2364,101 @@ private fun AboutTab(theme: GbTheme, onBack: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         height = 40,
       )
+    }
+  }
+}
+
+@Composable
+private fun AboutUpdateCard(theme: GbTheme) {
+  val context = LocalContext.current
+  val uriHandler = LocalUriHandler.current
+  val state by UpdateManager.state.collectAsState()
+  val version = state.info?.versionName
+  val available = state.hasUpdate && version != null
+  val checking = state.phase == UpdatePhase.CHECKING
+  val busy = checking || state.phase == UpdatePhase.DOWNLOADING || state.phase == UpdatePhase.VERIFYING
+  val subtitle =
+    when {
+      available && state.phase == UpdatePhase.DOWNLOADING ->
+        if (state.progress in 0..100) "Downloading v$version… ${state.progress}%" else "Downloading v$version…"
+      available && state.phase == UpdatePhase.VERIFYING -> "Verifying v$version signature…"
+      available && state.phase == UpdatePhase.READY_TO_INSTALL -> "v$version verified · installer opened"
+      available && state.phase == UpdatePhase.NEEDS_PERMISSION -> "Allow installs from Glassboard to continue"
+      available && state.phase == UpdatePhase.ERROR -> state.message ?: "Update v$version failed. Try again."
+      available -> "v$version is available on GitHub · you're on v$APP_VERSION"
+      checking -> "Checking GitHub for the latest release…"
+      state.phase == UpdatePhase.ERROR -> state.message ?: "Couldn't check GitHub. Try again."
+      state.phase == UpdatePhase.UP_TO_DATE -> state.message ?: "You're on the latest release (v$APP_VERSION)."
+      else -> "Glassboard checks github.com/aaryaninvincible/Glassboard for new signed releases."
+    }
+  GlassSection(theme) {
+    SectionHeading(
+      icon = GbIcon.UPDATE,
+      title = if (available) "Update available" else "Software updates",
+      subtitle = subtitle,
+      theme = theme,
+    )
+    if (available) {
+      Spacer(Modifier.height(10.dp))
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+      ) {
+        if (state.phase == UpdatePhase.DOWNLOADING && state.progress in 0..100) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth(state.progress / 100f)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(theme.accent)
+          )
+        }
+      }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      GlassButton(
+        text = if (checking) "Checking…" else "Check for updates",
+        icon = GbIcon.UPDATE,
+        primary = available,
+        enabled = !busy,
+        theme = theme,
+        onClick = { UpdateManager.checkNow(context) },
+        modifier = Modifier.weight(1f),
+        height = 40,
+      )
+      if (available && version != null) {
+        GlassButton(
+          text =
+            when (state.phase) {
+              UpdatePhase.READY_TO_INSTALL -> "Installer"
+              UpdatePhase.ERROR -> "Retry"
+              else -> "Update"
+            },
+          icon = if (state.phase == UpdatePhase.READY_TO_INSTALL) GbIcon.CHECK else GbIcon.UPDATE,
+          primary = false,
+          enabled = !busy,
+          theme = theme,
+          onClick = { UpdateManager.startUpdate(context) },
+          modifier = Modifier.weight(1f),
+          height = 40,
+        )
+      } else if (state.info != null) {
+        GlassButton(
+          text = "Release notes",
+          icon = GbIcon.ENTER,
+          primary = false,
+          theme = theme,
+          onClick = { runCatching { uriHandler.openUri(UpdateManager.state.value.info?.releaseUrl ?: "https://github.com/aaryaninvincible/Glassboard/releases") } },
+          modifier = Modifier.weight(1f),
+          height = 40,
+        )
+      }
     }
   }
 }
@@ -2693,7 +2880,7 @@ private fun CreditCard(theme: GbTheme) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-      text = "The link opens in your external browser. Glassboard itself has no network permission and never contacts this or any other site.",
+      text = "The link opens in your external browser. Glassboard itself only contacts GitHub, and only to check for and download app updates.",
       color = Color.White.copy(alpha = 0.42f),
       fontSize = 10.5.sp,
       lineHeight = 15.sp,
@@ -2745,8 +2932,10 @@ private fun GlassButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   height: Int = 44,
+  enabled: Boolean = true,
 ) {
   val shape = RoundedCornerShape(15.dp)
+  val dim = if (enabled) 1f else 0.4f
   Row(
     modifier =
       modifier
@@ -2754,12 +2943,15 @@ private fun GlassButton(
         .clip(shape)
         .then(
           if (primary) {
-            Modifier.background(Brush.horizontalGradient(listOf(theme.accent, theme.accent2, theme.accent3))).border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+            val fill =
+              if (theme.isNothing) Brush.horizontalGradient(listOf(Color.White, Color(0xFFD6D6D6)))
+              else Brush.horizontalGradient(listOf(theme.accent, theme.accent2, theme.accent3))
+            Modifier.background(fill).border(1.dp, Color.White.copy(alpha = 0.35f * dim), shape)
           } else {
-            Modifier.background(Color(0xFF070707).copy(alpha = 0.9f)).border(1.dp, theme.accent.copy(alpha = 0.32f), shape)
+            Modifier.background(Color(0xFF070707).copy(alpha = 0.9f)).border(1.dp, theme.accent.copy(alpha = 0.32f * dim), shape)
           }
         )
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
         .padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
@@ -2767,7 +2959,7 @@ private fun GlassButton(
     if (icon != GbIcon.NONE) {
       GbIconView(
         icon = icon,
-        tint = if (primary) Color(0xFF021018) else theme.accent,
+        tint = (if (primary) Color(0xFF021018) else theme.accent).copy(alpha = dim),
         modifier = Modifier.size(15.dp),
         strokeScale = 1.05f,
       )
@@ -2775,7 +2967,7 @@ private fun GlassButton(
     }
     Text(
       text = text,
-      color = if (primary) Color(0xFF021018) else Color.White.copy(alpha = 0.92f),
+      color = if (primary) Color(0xFF021018).copy(alpha = dim) else Color.White.copy(alpha = 0.92f * dim),
       fontSize = 12.5.sp,
       fontWeight = FontWeight.SemiBold,
       fontFamily = Sans,

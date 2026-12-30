@@ -117,6 +117,85 @@ data class GbTheme(
         deep = Color(0xFF03101F),
         keyTint = Color(0xFF9BDCFF),
       )
+    val GRYFFINDOR =
+      GbTheme(
+        key = "GRYFFINDOR",
+        title = "Gryffindor",
+        note = "Scarlet & gold · lion courage · ember motion",
+        accent = Color(0xFFE63946),
+        accent2 = Color(0xFFF4B942),
+        accent3 = Color(0xFFD4A017),
+        deep = Color(0xFF1A0608),
+        keyTint = Color(0xFFFFD166),
+        canvas = Color(0xFF140506),
+        isNothing = false,
+      )
+    val SLYTHERIN =
+      GbTheme(
+        key = "SLYTHERIN",
+        title = "Slytherin",
+        note = "Emerald & silver · serpent ambition · aurora motion",
+        accent = Color(0xFF2ECC8F),
+        accent2 = Color(0xFFC0C6D4),
+        accent3 = Color(0xFF1A9E6E),
+        deep = Color(0xFF03130C),
+        keyTint = Color(0xFFBDEBD5),
+        canvas = Color(0xFF03110A),
+        isNothing = false,
+      )
+    val RAVENCLAW =
+      GbTheme(
+        key = "RAVENCLAW",
+        title = "Ravenclaw",
+        note = "Sapphire & bronze · eagle wisdom · star motion",
+        accent = Color(0xFF4E8FD9),
+        accent2 = Color(0xFFC9A86A),
+        accent3 = Color(0xFF8FB7E8),
+        deep = Color(0xFF060C1A),
+        keyTint = Color(0xFFD0E2F7),
+        canvas = Color(0xFF070D18),
+        isNothing = false,
+      )
+    val HUFFLEPUFF =
+      GbTheme(
+        key = "HUFFLEPUFF",
+        title = "Hufflepuff",
+        note = "Canary & charcoal · badger loyalty · bokeh motion",
+        accent = Color(0xFFF2C230),
+        accent2 = Color(0xFFF7E7A8),
+        accent3 = Color(0xFFB68B1E),
+        deep = Color(0xFF141003),
+        keyTint = Color(0xFFF7E6A8),
+        canvas = Color(0xFF100D03),
+        isNothing = false,
+      )
+    val MOONRIDER =
+      GbTheme(
+        key = "MOONRIDER",
+        title = "Moon Rider",
+        note = "Silver moonglow · drifting stars",
+        accent = Color(0xFF475569),
+        accent2 = Color(0xFF64748B),
+        accent3 = Color(0xFF94A3B8),
+        deep = Color(0xFFE2E8F0),
+        keyTint = Color(0xFF475569),
+        canvas = Color(0xFFE9EEF5),
+        isNothing = false,
+        isLight = true,
+      )
+    val NIMBUS =
+      GbTheme(
+        key = "NIMBUS",
+        title = "Nimbus",
+        note = "Broomstick gold · ember motion",
+        accent = Color(0xFFE8B64C),
+        accent2 = Color(0xFFF6E7C1),
+        accent3 = Color(0xFFC98A1B),
+        deep = Color(0xFF141200),
+        keyTint = Color(0xFFF7E6A8),
+        canvas = Color(0xFF0F0D02),
+        isNothing = false,
+      )
     val NEBULA =
       GbTheme(
         key = "NEBULA",
@@ -388,7 +467,7 @@ data class GbTheme(
         isCustom = true,
       )
 
-    /** All selectable themes, grouped roughly: dark glass, gaming, mechanical, light, custom. */
+    /** All selectable themes, grouped roughly: dark glass, gaming, mechanical, light, custom, Harry Potter. */
     val ALL: List<GbTheme> =
       listOf(
         NOTHING, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL,
@@ -396,6 +475,10 @@ data class GbTheme(
         RGB, KEYCAP,
         PEARL, SAKURA, MINT, DAYLIGHT, LAVENDER, COCOA, FROST,
         CUSTOM,
+        // Harry Potter house themes
+        GRYFFINDOR, SLYTHERIN, RAVENCLAW, HUFFLEPUFF,
+        // Harry Potter background animation themes
+        MOONRIDER, NIMBUS,
       )
 
     val DARK_GLASS = listOf(NOTHING, ABYSS, NEBULA, AURORA, CHROME, VAPOR, CRIMSON, GOLDLUX, MATRIX, ROYAL, SOLAR, OCEAN, TERMINAL, CANDY, STEALTH)

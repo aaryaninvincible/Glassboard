@@ -25,6 +25,27 @@ class WordEngineTest {
   }
 
   @Test
+  fun validWordsAreNeverAutoReplaced() {
+    assertNull(engine.autoCorrect("hello"))
+    assertNull(engine.autoCorrect("form"))
+    assertNull(engine.autoCorrect("lets"))
+    assertNull(engine.autoCorrect("cant"))
+    assertNull(engine.autoCorrect("wont"))
+    // Unknown words only correct on a confident single-edit slip; two edits stay suggestions.
+    assertNull(engine.autoCorrect("hellooo"))
+    assertNull(engine.autoCorrect("glassboard"))
+    assertTrue(engine.suggestions("hellooo", 3).isNotEmpty())
+  }
+
+  @Test
+  fun learnedWordIsNeverAutoReplaced() {
+    val local = WordEngine()
+    local.addUserWord("aaryan")
+    assertNull(local.autoCorrect("aaryan"))
+    assertNull(local.autoCorrect("Aaryan"))
+  }
+
+  @Test
   fun fuzzySuggestionHandlesTransposition() {
     val result = engine.suggestions("helo", 3)
     assertTrue(result.first() == "hello" || result.contains("hello"))

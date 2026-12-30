@@ -62,6 +62,8 @@ import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardFeedback
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardUiModel
 import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
+import com.aaryaninvincible.glassboard.update.UpdateManager
+import com.aaryaninvincible.glassboard.update.toBanner
 
 /** In-memory editor that behaves like a small InputConnection, used only by the in-app preview. */
 internal class DemoEditorSession : EditorSession {
@@ -148,7 +150,7 @@ internal class DemoEditorSession : EditorSession {
   /** The demo field is plain text, so screenshots paste as a small marker instead of an image. */
   override fun pasteImage(path: String) {
     composeIfNeeded()
-    commitText("[Screenshot]")
+    commitText(if (path.endsWith(".gif", ignoreCase = true)) "[Sticker]" else "[Screenshot]")
   }
 
   private fun composeIfNeeded() {
@@ -175,6 +177,7 @@ fun LiveKeyboardDock(
   onToggleCollapsed: () -> Unit,
   onOpenStudio: () -> Unit,
   soundPlayer: KeySoundPlayer,
+  onOpenUpdates: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -185,6 +188,7 @@ fun LiveKeyboardDock(
   val snippets by store.snippets.collectAsState()
   val clips by store.clips.collectAsState()
   val recentEmojis by store.recentEmojis.collectAsState()
+  val updateState by UpdateManager.state.collectAsState()
   val editor = remember { DemoEditorSession() }
   val previewSound = soundPlayer
   val openStudioState = rememberUpdatedState(onOpenStudio)
@@ -375,6 +379,8 @@ fun LiveKeyboardDock(
           model = model,
           actions = engine,
           modifier = Modifier.fillMaxWidth(),
+          updateBanner = updateState.toBanner(),
+          onUpdateClick = onOpenUpdates,
         )
       }
     } else {

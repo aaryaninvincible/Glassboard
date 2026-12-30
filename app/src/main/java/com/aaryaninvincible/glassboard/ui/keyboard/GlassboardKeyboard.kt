@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -65,6 +66,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -128,6 +130,7 @@ import com.aaryaninvincible.glassboard.ui.theme.GbFonts
 import com.aaryaninvincible.glassboard.ui.theme.GbTheme
 import com.aaryaninvincible.glassboard.ui.theme.hsvColor
 import com.aaryaninvincible.glassboard.ui.theme.rememberResolvedTheme
+import com.aaryaninvincible.glassboard.update.UpdateBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -138,6 +141,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.io.File
 
 private val GlassShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 internal const val TYPING_EFFECT_OFF = 4
@@ -198,13 +202,31 @@ fun GlassboardKeyboard(
   floatingSupported: Boolean = false,
   onFloatingChanged: (Boolean) -> Unit = {},
   onFloatingBounds: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+  updateBanner: UpdateBanner? = null,
+  onUpdateClick: (() -> Unit)? = null,
 ) {
   val rawSettings = model.settings
   val resolvedTheme = rememberResolvedTheme(rawSettings)
   // Keep every child on the resolved palette (RGB hue cycling, custom theme colours).
   val paletteSettings = if (resolvedTheme == rawSettings.theme) rawSettings else rawSettings.copy(theme = resolvedTheme)
   // Nothing is a plain typographic board: no key boxes even if another theme left them enabled.
-  val settings = if (resolvedTheme.isNothing && paletteSettings.keyBox) paletteSettings.copy(keyBox = false) else paletteSettings
+  val plainSettings = if (resolvedTheme.isNothing && paletteSettings.keyBox) paletteSettings.copy(keyBox = false) else paletteSettings
+  val configuration = LocalConfiguration.current
+  val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val isFloating = plainSettings.floating && floatingSupported
+  val activeUpdateBanner = if (onUpdateClick != null) updateBanner else null
+  // In phone landscape the vertical budget is tiny: tighten gaps and lettering so every row fits.
+  val settings =
+    if (landscape && !isFloating) {
+      plainSettings.copy(
+        keyTextPercent = minOf(plainSettings.keyTextPercent, 88),
+        keyGapDp = minOf(plainSettings.keyGapDp, 3),
+        verticalPaddingDp = minOf(plainSettings.verticalPaddingDp, 2),
+        horizontalPaddingDp = minOf(plainSettings.horizontalPaddingDp, 3),
+      )
+    } else {
+      plainSettings
+    }
   val effectiveModel = remember(model, settings) { model.withSettings(settings) }
   val theme = resolvedTheme
   // Read only the panel slice here (via derivedStateOf) so keystrokes never recompose the root.
@@ -220,9 +242,6 @@ fun GlassboardKeyboard(
   DisposableEffect(keyRegistry) { onDispose { keyRegistry.clear() } }
   val oneHand = settings.oneHand
   val widthFraction = ((settings.keyboardWidthPercent / 100f) * (if (oneHand == 0) 1f else 0.9f)).coerceIn(0.5f, 1f)
-  val configuration = LocalConfiguration.current
-  val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-  val isFloating = settings.floating && floatingSupported
   LaunchedEffect(isFloating) { onFloatingChanged(isFloating) }
   // In phone landscape a fixed 240-460dp keyboard would swallow the whole 360-400dp screen.
   // Cap the docked board there and keep every row usable instead of going full-screen.
@@ -239,7 +258,10 @@ fun GlassboardKeyboard(
     modifier =
       modifier.then(
         if (isFloating) Modifier.fillMaxSize()
-        else Modifier.fillMaxWidth().height(dockedHeightDp.dp + bottomInset)
+        else
+          Modifier
+            .fillMaxWidth()
+            .height(dockedHeightDp.dp + bottomInset + if (activeUpdateBanner != null) UpdateBannerHeight else 0.dp)
       )
   ) {
     val density = LocalDensity.current
@@ -323,6 +345,8 @@ fun GlassboardKeyboard(
             if (isFloating) {
               FloatingHandle(
                 theme = theme,
+                updateBanner = activeUpdateBanner,
+                onUpdateClick = onUpdateClick,
                 onDrag = { dx, dy ->
                   dragDx += dx
                   dragDy += dy
@@ -343,6 +367,9 @@ fun GlassboardKeyboard(
                 onDock = { actions.toggleOption(QuickOption.FLOATING) },
               )
             }
+            if (!isFloating && activeUpdateBanner != null && onUpdateClick != null) {
+              KeyboardUpdateBar(activeUpdateBanner, theme, onUpdateClick)
+            }
             KeyboardToolbar(effectiveModel, actions, expanded = toolbarExpanded, onToggleExpanded = { toolbarExpanded = !toolbarExpanded })
             Crossfade(
               targetState = panel,
@@ -352,6 +379,7 @@ fun GlassboardKeyboard(
             ) { shown ->
               when (shown) {
                 Panel.EMOJI -> EmojiPanel(effectiveModel, actions)
+                Panel.STICKERS -> StickerPanel(effectiveModel, actions)
                 Panel.CLIPBOARD -> ClipboardPanel(effectiveModel, actions)
                 Panel.TOOLS -> ToolsPanel(effectiveModel, actions)
                 Panel.DICTIONARY -> DictionaryPanel(effectiveModel, actions)
@@ -395,9 +423,13 @@ fun GlassboardKeyboard(
   }
 }
 
+private val UpdateBannerHeight = 24.dp
+
 @Composable
 private fun FloatingHandle(
   theme: GbTheme,
+  updateBanner: UpdateBanner?,
+  onUpdateClick: (() -> Unit)?,
   onDrag: (Float, Float) -> Unit,
   onDragEnd: () -> Unit,
   onDock: () -> Unit,
@@ -430,6 +462,10 @@ private fun FloatingHandle(
             .background(theme.ink(0.38f))
       )
     }
+    if (updateBanner != null && onUpdateClick != null) {
+      Spacer(Modifier.width(4.dp))
+      FloatingUpdateChip(updateBanner, theme, onUpdateClick)
+    }
     Box(
       modifier =
         Modifier
@@ -440,6 +476,86 @@ private fun FloatingHandle(
     ) {
       GbIconView(GbIcon.CLOSE, theme.ink(0.68f), Modifier.size(9.dp), strokeScale = 1.35f)
     }
+  }
+}
+
+/** Slim update notice across the top of the docked keyboard; hidden when no update is known. */
+@Composable
+private fun KeyboardUpdateBar(banner: UpdateBanner, theme: GbTheme, onClick: () -> Unit) {
+  val ink = theme.ink()
+  Box(modifier = Modifier.fillMaxWidth().height(UpdateBannerHeight)) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(ink.copy(alpha = 0.055f))
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+          .padding(horizontal = 9.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Box(Modifier.size(5.dp).clip(CircleShape).background(if (theme.isNothing) theme.accent3 else theme.accent))
+      GbIconView(GbIcon.UPDATE, theme.accent, Modifier.size(12.dp), strokeScale = 1.15f)
+      Text(
+        text = banner.title.uppercase(),
+        color = ink.copy(alpha = 0.92f),
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.7.sp,
+        maxLines = 1,
+        fontFamily = Sans,
+      )
+      Spacer(Modifier.weight(1f))
+      Text(
+        text = banner.subtitle,
+        color = ink.copy(alpha = 0.52f),
+        fontSize = 8.5.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        fontFamily = Sans,
+      )
+    }
+    if (banner.busy && banner.progress in 0..100) {
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth(banner.progress / 100f)
+            .height(1.5.dp)
+            .background(theme.accent.copy(alpha = 0.85f))
+      )
+    }
+  }
+}
+
+@Composable
+private fun FloatingUpdateChip(banner: UpdateBanner, theme: GbTheme, onClick: () -> Unit) {
+  Row(
+    modifier =
+      Modifier
+        .height(18.dp)
+        .glassCard(theme, radiusDp = 9f, glassAlpha = 0.55f, selected = true, accentEdge = true)
+        .clip(RoundedCornerShape(9.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .padding(horizontal = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    GbIconView(GbIcon.UPDATE, theme.accent, Modifier.size(10.dp), strokeScale = 1.15f)
+    Text(
+      text =
+        when {
+          banner.busy && banner.progress in 0..100 -> "${banner.progress}%"
+          banner.busy -> "…"
+          banner.progress >= 100 -> "Install"
+          else -> "Update"
+        },
+      color = theme.accent,
+      fontSize = 8.5.sp,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      fontFamily = Sans,
+    )
   }
 }
 
@@ -605,11 +721,26 @@ private fun KeyboardBackdrop(settings: SettingsState, theme: GbTheme) {
         }
       }
     }
-    if (settings.bgAnimation != 0) {
-      AnimatedBackdrop(settings.bgAnimation, theme, settings.animationLevel)
+    // Harry Potter themes carry their own subtle ambient motion (embers, aurora, stars, bokeh)
+    // even when the user hasn't picked a backdrop animation explicitly.
+    val ambientStyle = settings.bgAnimation.takeIf { it != 0 } ?: themeBuiltInAmbient(theme.key)
+    if (ambientStyle != 0) {
+      AnimatedBackdrop(ambientStyle, theme, settings.animationLevel)
     }
   }
 }
+
+/** Ambient animation style bundled with a theme (0 = none). Matches BG_ANIM_NAMES indices. */
+private fun themeBuiltInAmbient(key: String): Int =
+  when (key) {
+    "GRYFFINDOR" -> 6
+    "SLYTHERIN" -> 5
+    "RAVENCLAW" -> 2
+    "HUFFLEPUFF" -> 9
+    "MOONRIDER" -> 2
+    "NIMBUS" -> 6
+    else -> 0
+  }
 
 @Composable
 private fun WallpaperBackdrop(uriString: String, theme: GbTheme, dim: Int) {
@@ -1156,7 +1287,7 @@ private fun SuggestionStrip(model: KeyboardUiModel, actions: KeyboardActions) {
       suggestions.isEmpty() ->
         HintChip(
           icon = GbIcon.DROP,
-          text = "Glassboard · 100% offline · no tracking",
+          text = "Glassboard · offline typing · no tracking",
           theme = theme,
           modifier = Modifier.weight(1f),
         )
@@ -1418,7 +1549,7 @@ private fun GlassKey(
         },
     contentAlignment = Alignment.Center,
   ) {
-    val enterInk = if (theme.isNothing) Color.Black else Color(0xFF06131C)
+    val enterInk = if (theme.isNothing) Color.White else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     // On sculpted keycaps the face sits slightly above the cell centre (the front wall is taller).
     Box(
@@ -1872,7 +2003,7 @@ private fun DrawScope.drawKeyGlass(
   val inset = 1.2.dp.toPx()
   val accent = if (theme.isRgb || theme.isMechanical) theme.accent else theme.accent
 
-  if (pressed || active) {
+  if ((pressed || active) && !theme.isNothing) {
     val pad = 2.2.dp.toPx()
     translate(-pad, -pad) {
       drawPath(
@@ -1892,7 +2023,7 @@ private fun DrawScope.drawKeyGlass(
           path = outline,
           brush =
             Brush.linearGradient(
-              colors = listOf(accent, theme.accent2, theme.accent3.copy(alpha = 0.94f)),
+              colors = if (theme.isNothing) listOf(Color.White, Color(0xFFE6E6E6), Color(0xFFBDBDBD)) else listOf(accent, theme.accent2, theme.accent3.copy(alpha = 0.94f)),
               start = Offset(0f, 0f),
               end = Offset(w, h),
             ),
@@ -2047,6 +2178,21 @@ private fun DrawScope.drawKeyGlass(
         )
       }
     }
+  } else if (theme.isNothing) {
+    // Plain Nothing board: keys have no resting box at all. Touch feedback is a soft monochrome
+    // wash, and active toggles get a quiet hairline so state stays legible without colour.
+    val outline = keyPath(w, h, inset, radiusPx, keyShape)
+    when {
+      pressed -> drawPath(path = outline, color = Color.White.copy(alpha = if (enter) 0.22f else 0.15f))
+      active -> {
+        drawPath(path = outline, color = Color.White.copy(alpha = 0.12f))
+        drawPath(
+          path = outline,
+          color = Color.White.copy(alpha = 0.32f),
+          style = Stroke(width = 1.dp.toPx()),
+        )
+      }
+    }
   } else {
     // Floating-label mode (key boxes hidden): ordinary keys draw only a soft press halo, but Enter
     // keeps its glowing accent plate and active toggles keep their accent fill so they never go
@@ -2073,7 +2219,7 @@ private fun DrawScope.drawKeyGlass(
           path = outline,
           brush =
             Brush.linearGradient(
-              colors = listOf(accent, theme.accent2, theme.accent3.copy(alpha = 0.94f)),
+              colors = if (theme.isNothing) listOf(Color.White, Color(0xFFE6E6E6), Color(0xFFBDBDBD)) else listOf(accent, theme.accent2, theme.accent3.copy(alpha = 0.94f)),
               start = Offset(0f, 0f),
               end = Offset(w, h),
             ),
@@ -2586,7 +2732,7 @@ internal fun KeyGlassPreview(
       },
     contentAlignment = Alignment.Center,
   ) {
-    val enterInk = if (theme.isNothing) Color.Black else Color(0xFF06131C)
+    val enterInk = if (theme.isNothing) Color.White else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     val labelScale = settings.keyTextPercent / 100f
     val keyFont = keyFontFor(settings.keyFont, label)
@@ -2719,6 +2865,172 @@ private fun EmojiKey(emoji: String, theme: GbTheme, modifier: Modifier = Modifie
     contentAlignment = Alignment.Center,
   ) {
     Text(text = emoji, fontSize = 22.sp, fontFamily = FontFamily.Default, maxLines = 1)
+  }
+}
+
+// ---- Sticker panel ------------------------------------------------------------------------------
+
+private val QUICK_STICKERS =
+  listOf(
+    "✨", "⭐", "🔥", "💫", "❤️", "😍", "😂", "🥳",
+    "😎", "🤩", "👍", "🙌", "🎉", "🎁", "🧙", "⚡",
+    "🦁", "🐍", "🦅", "🦡", "🧹", "🪄", "🏰", "🦉",
+    "🌟", "💥", "💯", "👑", "🪐", "🌙", "☄️", "🪶",
+  )
+
+@Composable
+private fun StickerPanel(model: KeyboardUiModel, actions: KeyboardActions) {
+  val theme = model.settings.theme
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var giphy by remember { mutableStateOf<List<GiphyStickers.Sticker>>(emptyList()) }
+  var loading by remember { mutableStateOf(true) }
+  var hint by remember { mutableStateOf("Giphy · loading trending stickers…") }
+
+  LaunchedEffect(Unit) {
+    val list = GiphyStickers.trending()
+    giphy = list
+    loading = false
+    hint = if (list.isEmpty()) "Giphy offline · quick stickers still work" else "Giphy trending · tap to send"
+  }
+
+  Column(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp, top = 2.dp, bottom = 4.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      GbIconView(GbIcon.SPARKLE, theme.accent, Modifier.size(12.dp))
+      Text(
+        text = "STICKERS",
+        color = theme.ink(0.85f),
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.4.sp,
+        fontFamily = Sans,
+      )
+      Text(
+        text = hint,
+        color = theme.ink(0.45f),
+        fontSize = 9.sp,
+        fontFamily = Sans,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f),
+      )
+    }
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(4),
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_quick_header") {
+        StickerSectionLabel("QUICK STICKERS · tap to insert", theme)
+      }
+      gridItems(QUICK_STICKERS, key = { "quick_$it" }) { sticker ->
+        QuickStickerTile(sticker, theme) { actions.insertEmoji(sticker) }
+      }
+      item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_giphy_header") {
+        StickerSectionLabel(
+          if (loading) "GIPHY STICKERS · loading…" else "GIPHY STICKERS · ${giphy.size}",
+          theme,
+        )
+      }
+      if (!loading && giphy.isEmpty()) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "sticker_giphy_empty") {
+          Text(
+            "Couldn't reach Giphy. Check your connection and reopen Stickers.",
+            color = theme.ink(0.5f),
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            fontFamily = Sans,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+          )
+        }
+      }
+      gridItems(giphy, key = { "giphy_${it.id}" }) { sticker ->
+        GiphyStickerTile(sticker, theme) {
+          scope.launch {
+            hint = "Downloading sticker…"
+            val path = GiphyStickers.download(sticker, File(context.cacheDir, "stickers"))
+            if (path != null) {
+              hint = "Sticker sent · Giphy trending"
+              actions.pasteImage(path)
+            } else {
+              hint = "Download failed · check connection"
+            }
+          }
+        }
+      }
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      GlassKey(KeyboardLayouts.abcKey(1.3f), model, actions, Modifier.weight(1.3f).fillMaxHeight())
+      GlassKey(KeyboardLayouts.backspace(1.45f), model, actions, Modifier.weight(1.45f).fillMaxHeight())
+      GlassKey(KeyboardLayouts.space(3.7f), model, actions, Modifier.weight(3.7f).fillMaxHeight())
+      GlassKey(KeyboardLayouts.enter(1.55f), model, actions, Modifier.weight(1.55f).fillMaxHeight())
+    }
+  }
+}
+
+@Composable
+private fun StickerSectionLabel(text: String, theme: GbTheme) {
+  Text(
+    text = text,
+    color = theme.ink(0.48f),
+    fontSize = 9.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 1.2.sp,
+    fontFamily = Sans,
+    modifier = Modifier.padding(vertical = 2.dp),
+  )
+}
+
+@Composable
+private fun QuickStickerTile(emoji: String, theme: GbTheme, onClick: () -> Unit) {
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(56.dp)
+        .glassCard(theme, radiusDp = 13f, glassAlpha = 0.58f)
+        .clip(RoundedCornerShape(13.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(text = emoji, fontSize = 26.sp, fontFamily = FontFamily.Default, maxLines = 1)
+  }
+}
+
+@Composable
+private fun GiphyStickerTile(sticker: GiphyStickers.Sticker, theme: GbTheme, onClick: () -> Unit) {
+  val bitmap by
+    produceState<ImageBitmap?>(initialValue = null, sticker.previewUrl) {
+      value = GiphyStickers.loadPreview(sticker.previewUrl)
+    }
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(56.dp)
+        .glassCard(theme, radiusDp = 13f, glassAlpha = 0.58f)
+        .clip(RoundedCornerShape(13.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    val image = bitmap
+    if (image != null) {
+      Image(
+        bitmap = image,
+        contentDescription = sticker.title,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().padding(3.dp),
+      )
+    } else {
+      GbIconView(GbIcon.SPARKLE, theme.ink(0.4f), Modifier.size(18.dp))
+    }
   }
 }
 
@@ -3228,7 +3540,10 @@ private fun ToolsPanel(model: KeyboardUiModel, actions: KeyboardActions) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        gridItems(QuickOption.entries.toList(), key = { it.name }) { option ->
+        item(key = "tool_sticker") {
+          ToolGridTile("Stickers", GbIcon.SPARKLE, settings.sticker, theme) { actions.openPanel(Panel.STICKERS) }
+        }
+        gridItems(QuickOption.entries.filter { it != QuickOption.STICKER }, key = { it.name }) { option ->
           ToolGridTile(
             label = quickOptionLabel(option),
             icon = quickOptionIcon(option),
@@ -3402,6 +3717,7 @@ private fun quickOptionLabel(option: QuickOption): String =
     QuickOption.RESIZE_HANDLES -> "Resize"
     QuickOption.SUGGESTION_STRIP -> "Strip"
     QuickOption.FLOATING -> "Float"
+    QuickOption.STICKER -> "Sticker"
   }
 
 private fun quickOptionIcon(option: QuickOption): GbIcon =
@@ -3420,6 +3736,7 @@ private fun quickOptionIcon(option: QuickOption): GbIcon =
     QuickOption.RESIZE_HANDLES -> GbIcon.RESIZE
     QuickOption.SUGGESTION_STRIP -> GbIcon.EXPAND
     QuickOption.FLOATING -> GbIcon.FLOAT
+    QuickOption.STICKER -> GbIcon.SPARKLE
   }
 
 private fun quickOptionActive(settings: SettingsState, option: QuickOption): Boolean =
@@ -3438,6 +3755,7 @@ private fun quickOptionActive(settings: SettingsState, option: QuickOption): Boo
     QuickOption.RESIZE_HANDLES -> settings.resizeHandles
     QuickOption.SUGGESTION_STRIP -> settings.showSuggestionStrip
     QuickOption.FLOATING -> settings.floating
+    QuickOption.STICKER -> settings.sticker
   }
 
 @Composable

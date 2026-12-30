@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.aaryaninvincible.glassboard.ui.home.HomeScreen
 import com.aaryaninvincible.glassboard.ui.home.ImeStatus
+import com.aaryaninvincible.glassboard.update.UpdateManager
 
 /**
  * Setup, customisation and interactive preview host for Glassboard. The real typing surface is
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     refreshImeStatus()
+    UpdateManager.resumePending(this)
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
