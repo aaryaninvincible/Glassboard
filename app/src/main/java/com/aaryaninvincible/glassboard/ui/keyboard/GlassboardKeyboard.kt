@@ -3494,7 +3494,6 @@ private fun StickerPanel(model: KeyboardUiModel, actions: KeyboardActions) {
     if (searchOpen) {
       StickerSearchPad(
         query = query,
-        kind = kind,
         theme = theme,
         onQuery = { query = it },
         onClose = { searchOpen = false },
@@ -3594,41 +3593,12 @@ private fun StickerTab(label: String, selected: Boolean, theme: GbTheme, onClick
 @Composable
 private fun StickerSearchPad(
   query: String,
-  kind: Int,
   theme: GbTheme,
   onQuery: (String) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .height(38.dp)
-          .glassCard(theme, radiusDp = 12f, glassAlpha = 0.6f, selected = true, accentEdge = true)
-          .clip(RoundedCornerShape(12.dp))
-          .padding(horizontal = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      GbIconView(GbIcon.SEARCH, theme.accent, Modifier.size(14.dp))
-      Text(
-        text =
-          if (query.isBlank()) "Search Giphy ${if (kind == GiphyStickers.KIND_GIFS) "GIFs" else "stickers"}…" else query,
-        color = if (query.isBlank()) theme.ink(0.45f) else theme.ink(0.95f),
-        fontSize = 13.sp,
-        fontFamily = Sans,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (query.isNotEmpty()) {
-        StickerPadButton(theme, Modifier.size(24.dp), onClick = { onQuery("") }) {
-          GbIconView(GbIcon.CLOSE, theme.ink(0.6f), Modifier.size(11.dp))
-        }
-      }
-    }
     STICKER_SEARCH_ROWS.forEachIndexed { rowIndex, letters ->
       Row(
         modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = if (rowIndex == 2) 12.dp else 0.dp),
