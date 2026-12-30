@@ -16,12 +16,12 @@
 <canvas aria-hidden="true"></canvas>
 <header>
 <a class="logo" href="./"><img src="mark.svg" alt="" width="36">Glassboard</a>
-<nav><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/aaryaninvincible/Glassboard">GitHub ↗</a></nav>
+<nav><a href="#gallery">Screenshots</a><a href="#palettes">Themes</a><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/aaryaninvincible/Glassboard">GitHub ↗</a></nav>
 <button id="share"><svg viewBox="0 0 24 24"><path d="M8 11l8-5M8 13l8 5"/><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/></svg><span>Share theme</span></button>
 </header>
 <main>
 <section class="intro">
-<div class="label">ANDROID KEYBOARD &nbsp; / &nbsp; V1.4.0</div>
+<div class="label">ANDROID KEYBOARD &nbsp; / &nbsp; V1.4.1</div>
 <h1>Every tap<br><em>makes waves.</em></h1>
 <p>Floating glass keys, playful companions and animated themes that react as you type.</p>
 <a class="download" href="https://github.com/aaryaninvincible/Glassboard/releases/latest"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Get Glassboard</a>
@@ -44,18 +44,122 @@
 </section>
 </main>
 </div>
-<section id="features">
-<article><div class="label">01 / STYLE</div><h2>Set the mood</h2><p>Switch from animated backgrounds to a quiet AMOLED layout. Pick a sound for each tap.</p></article>
-<article><div class="label">02 / LANGUAGE</div><h2>Switch scripts</h2><p>Choose from 14+ language layouts and long-press letters to find accents.</p></article>
-<article><div class="label">03 / SHORTCUTS</div><h2>Save keystrokes</h2><p>Turn a shortcut into a full phrase with snippets. Keep frequent words in your personal dictionary.</p></article>
+
+<section id="gallery" class="wrap">
+<div class="label">ANDROID SCREENSHOTS</div>
+<h2>From Studio to <em>your keyboard.</em></h2>
+<p>Try a look in the live preview, then use it wherever you type. These screenshots show the live Android preview at 275 dp. Tap one to see it full size.</p>
+<div class="screens">
+<a class="studio" href="shots/studio.png"><img loading="lazy" src="shots/studio.png" alt="Glassboard Studio on Android with its live preview"></a>
+<div class="captures">
+<div class="picker" role="group" aria-label="Choose Android screenshot">
+<button data-shot="liquid" aria-pressed="true">Liquid Glass</button>
+<button data-shot="hanami" aria-pressed="false">Hanami</button>
+<button data-shot="mooncat" aria-pressed="false">Mooncat</button>
+</div>
+<a id="capture" href="shots/liquid.png"><img loading="lazy" src="shots/liquid.png" alt="Liquid Glass keyboard on Android"></a>
+</div>
+</div>
+</section>
+<section id="palettes" class="wrap">
+<div class="label">THEME LIBRARY</div>
+<h2>All 34 <em>themes.</em></h2>
+<p>Explore the palettes in Studio. Each swatch shows the theme’s three accent colors.</p>
+<details open>
+<summary>Interactive <span>03</span></summary>
+<ul>
+<li style="--a:#9FF8FF;--b:#60CEFF;--c:#C2DEFF"><strong>Liquid Glass</strong>Floating keys and water ripples</li>
+<li style="--a:#FFBBD7;--b:#FFCAAD;--c:#EFA5FF"><strong>Hanami</strong>Cherry blossoms and a little fox</li>
+<li style="--a:#DEC2FF;--b:#8EDBFF;--c:#FFC7F6"><strong>Mooncat</strong>Starlight and a lunar kitten</li>
+</ul>
+</details>
+<details>
+<summary>Dark glass <span>15</span></summary>
+<ul>
+<li style="--a:#FFFFFF;--b:#BDBDBD;--c:#D71921"><strong>Nothing</strong>Pure black · dot matrix · plain keys</li>
+<li style="--a:#62E8FF;--b:#3B82F6;--c:#8B5CF6"><strong>Abyss</strong>Glacier cyan + deep blue</li>
+<li style="--a:#D0A2FF;--b:#F472B6;--c:#60A5FA"><strong>Nebula</strong>Violet + rose + starlight</li>
+<li style="--a:#69F5D6;--b:#34D399;--c:#38BDF8"><strong>Aurora</strong>Emerald + teal + arctic sky</li>
+<li style="--a:#E6F4FF;--b:#94A3B8;--c:#7DD3FC"><strong>Chrome</strong>Liquid silver + ice blue</li>
+<li style="--a:#FF4FD8;--b:#22D3EE;--c:#A855F7"><strong>Vapor</strong>Synthwave magenta + cyan</li>
+<li style="--a:#FF5A6E;--b:#FF9F43;--c:#FF2D55"><strong>Crimson</strong>Ruby red + ember orange</li>
+<li style="--a:#F6C453;--b:#FFE08A;--c:#C98A1B"><strong>Gold Lux</strong>Black tie + brushed gold</li>
+<li style="--a:#3DFF88;--b:#00D96B;--c:#B6FF5C"><strong>Matrix</strong>Terminal green + lime</li>
+<li style="--a:#6C8CFF;--b:#B388FF;--c:#4DD0FF"><strong>Royal</strong>Cobalt + amethyst glow</li>
+<li style="--a:#FFB347;--b:#FF5E62;--c:#FFD86B"><strong>Solar</strong>Molten orange + flare pink</li>
+<li style="--a:#38E1FF;--b:#2E7CF6;--c:#6BE6C8"><strong>Ocean</strong>Deep sea cyan + cobalt</li>
+<li style="--a:#FFB000;--b:#FFD166;--c:#C97A00"><strong>Terminal</strong>Retro CRT amber phosphor</li>
+<li style="--a:#FF6AC1;--b:#6EF3D6;--c:#FFE066"><strong>Candy</strong>Bubblegum pink + mint</li>
+<li style="--a:#E5E7EB;--b:#9CA3AF;--c:#6B7280"><strong>Stealth</strong>Monochrome graphite + white</li>
+</ul>
+</details>
+<details>
+<summary>Light mode <span>07</span></summary>
+<ul>
+<li style="--a:#6D28D9;--b:#2563EB;--c:#DB2777"><strong>Pearl</strong>Light porcelain + violet</li>
+<li style="--a:#DB2777;--b:#EC4899;--c:#A855F7"><strong>Sakura</strong>Light blush + rose</li>
+<li style="--a:#059669;--b:#0D9488;--c:#0891B2"><strong>Mint</strong>Light mint + jade</li>
+<li style="--a:#0284C7;--b:#2563EB;--c:#7C3AED"><strong>Daylight</strong>Light sky + cobalt</li>
+<li style="--a:#7C3AED;--b:#A78BFA;--c:#EC4899"><strong>Lavender</strong>Light lilac + violet</li>
+<li style="--a:#A16207;--b:#D97706;--c:#B45309"><strong>Cocoa</strong>Warm cream + caramel</li>
+<li style="--a:#0369A1;--b:#38BDF8;--c:#6366F1"><strong>Frost</strong>Icy sky + indigo</li>
+</ul>
+</details>
+<details>
+<summary>RGB &amp; mechanical <span>02</span></summary>
+<ul>
+<li style="--a:#FF2BD6;--b:#00E5FF;--c:#7CFF3A"><strong>RGB</strong>Gaming rainbow, 4 modes</li>
+<li style="--a:#FF8A3D;--b:#FFC46B;--c:#FF5C35"><strong>Keycap</strong>Mechanical keycaps + amber</li>
+</ul>
+</details>
+<details>
+<summary>Harry Potter houses &amp; magic <span>06</span></summary>
+<ul>
+<li style="--a:#E63946;--b:#F4B942;--c:#D4A017"><strong>Gryffindor</strong>Scarlet &amp; gold · lion courage · floating candles</li>
+<li style="--a:#2ECC8F;--b:#C0C6D4;--c:#1A9E6E"><strong>Slytherin</strong>Emerald &amp; silver · serpent ambition · slithering serpents</li>
+<li style="--a:#4E8FD9;--b:#C9A86A;--c:#8FB7E8"><strong>Ravenclaw</strong>Sapphire &amp; bronze · eagle wisdom · thunderstorm</li>
+<li style="--a:#F2C230;--b:#F7E7A8;--c:#B68B1E"><strong>Hufflepuff</strong>Canary &amp; charcoal · badger loyalty · golden bokeh</li>
+<li style="--a:#475569;--b:#64748B;--c:#94A3B8"><strong>Moon Rider</strong>Silver moonglow · drifting stars</li>
+<li style="--a:#E8B64C;--b:#F6E7C1;--c:#C98A1B"><strong>Nimbus</strong>Broomstick gold · storm flight · thunder</li>
+</ul>
+</details>
+<details>
+<summary>Your theme <span>01</span></summary>
+<ul>
+<li style="--a:#62E8FF;--b:#8B5CF6;--c:#3B82F6"><strong>Custom</strong>Your own accent colours</li>
+</ul>
+</details>
+
+</section>
+<section id="features" class="wrap">
+<div class="label">KEYBOARD FEATURES</div>
+<h2>Make it <em>yours.</em></h2>
+<div class="features">
+<article><h3>Adjust the fit</h3><p>Set the height, key spacing and corner radius. Move the floating keyboard around the screen or shift it to one side for thumb typing.</p></article>
+<article><h3>Switch languages</h3><p>Use French AZERTY, German QWERTZ, Hindi or Russian alongside Latin layouts. Hold a letter for its available accents.</p></article>
+<article><h3>Find your sound</h3><p>Preview 24 sound options, including Droplet, Crystal, Bamboo and Velvet. Keep the key feedback quiet by turning sounds off.</p></article>
+<article><h3>Set the scene</h3><p>Use a photo or muted video as your backdrop. Choose a press effect or watch the fox and kitten react to your taps in Hanami and Mooncat.</p></article>
+<article><h3>Save keystrokes</h3><p>Turn shortcuts into full phrases with snippets, reuse copied text from clipboard history and add words to your personal dictionary.</p></article>
+<article><h3>Send a reaction</h3><p>Open emoji, GIFs and stickers from the toolbar. Browse trending GIPHY results or search for a specific reaction.</p></article>
+</div>
 </section>
 <section id="install">
-<h2>Set up Glassboard</h2>
+<div><div class="label">GET STARTED</div><h2>Set up Glassboard</h2></div>
 <ol>
 <li>Open the <a href="https://github.com/aaryaninvincible/Glassboard/releases/latest">latest GitHub release ↗</a> on Android and download the APK.</li>
 <li>Open the APK and follow the Android installation prompts. Only allow installation from a source you trust.</li>
 <li>Open Glassboard, enable it in keyboard settings, then select it as your input method.</li>
 </ol>
 </section>
+<section class="wrap" id="faq">
+<div class="label">FAQ</div>
+<h2>Common questions</h2>
+<details><summary>How do I get the look from the demo?</summary><p>In Studio, open Themes and choose Liquid Glass, Hanami or Mooncat from Interactive. Selecting one turns on the glass key boxes and replaces the active background. For the proportions shown here, set Layout to 275 dp. Android adds suggestions, tools and an optional emoji key.</p></details>
+<details><summary>Can I turn off the animation?</summary><p>Turn off Scene motion in Themes to pause the interactive background and companion. You can also adjust key press effects separately.</p></details>
+<details><summary>Which languages are included?</summary><p>Glassboard includes 10 keyboard languages. Choose English, Spanish, French, German, Portuguese, Italian, Russian, Hindi, Indonesian or Turkish.</p></details>
+<details><summary>Does Glassboard work offline?</summary><p>Typing, suggestions, themes, sounds and snippets work on your phone. The GIF and sticker panel sends media searches to GIPHY. Checking for and downloading updates requires GitHub access.</p></details>
+<details><summary>How do I update without losing settings?</summary><p>Open the latest signed APK on Android 7.0 or newer and choose Update. Leave the existing app installed to keep your saved preferences.</p></details>
+</section>
+<footer><a href="#">Back to top ↑</a><a href="https://github.com/aaryaninvincible/Glassboard">Source on GitHub ↗</a></footer>
 </body>
 </html>

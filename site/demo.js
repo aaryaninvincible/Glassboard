@@ -75,6 +75,7 @@ draw()
 cat.onclick=()=>press("♡")
 document.querySelector("#clear").onclick=()=>press("clear")
 document.addEventListener("keydown",e=>{
+  if(e.target.closest("details,.wrap,footer,#install")||document.querySelector(".sky").getBoundingClientRect().bottom<=0)return
   if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
   if(e.target.closest("a,button")&&["Enter"," "].includes(e.key))return
   const k=({"Backspace":"⌫","Enter":"↵"," ":"space"})[e.key]||e.key
@@ -84,7 +85,18 @@ document.addEventListener("keydown",e=>{
   press(k,b)
 })
 const themes=[...document.querySelectorAll("[data-theme]")]
+const shots=[...document.querySelectorAll("[data-shot]")]
+const capture=document.querySelector("#capture")
+function showShot(name){
+  const active=shots.find(b=>b.dataset.shot===name)
+  for(const b of shots)b.setAttribute("aria-pressed",b===active)
+  capture.href=capture.firstElementChild.src="shots/"+name+".png"
+  capture.firstElementChild.alt=active.textContent+" keyboard on Android"
+}
+for(const b of shots)b.onclick=()=>showShot(b.dataset.shot)
+
 function theme(name){
+  showShot(name)
   document.body.className=name
   for(const b of themes)b.setAttribute("aria-pressed",b.dataset.theme===name)
 }

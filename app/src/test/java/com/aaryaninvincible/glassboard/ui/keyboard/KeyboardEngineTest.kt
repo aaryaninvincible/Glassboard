@@ -171,6 +171,25 @@ class KeyboardEngineTest {
   }
 
   @Test
+  fun legacyLakeStyleGetsRoundedKeysButKeepsSubsequentEdits() {
+    val memory = MemoryPrefs()
+    memory.edit().putString("theme", "LIQUID").putBoolean("key_box", true).apply()
+    val store = SettingsStore(memory, null)
+    assertEquals(275, store.settings.value.keyboardHeightDp)
+    assertEquals(338, store.settings.value.copy(keyboardHeightDp = 338).withLakeTheme(GbTheme.MOONCAT).keyboardHeightDp)
+    assertEquals(10, store.settings.value.cornerRadiusDp)
+    assertEquals(0, store.settings.value.keyFont)
+    store.update { it.copy(cornerRadiusDp = 0, keyFont = 5) }
+    val restored = SettingsStore(memory, null).settings.value
+    assertEquals(0, restored.cornerRadiusDp)
+    assertEquals(5, restored.keyFont)
+    val next = restored.withLakeTheme(GbTheme.HANAMI)
+    assertEquals(10, next.cornerRadiusDp)
+    assertEquals(2, next.keyGapDp)
+    assertEquals(true, next.keyBox)
+  }
+
+  @Test
   fun interactiveSettingsSurviveRestart() {
     val memory = MemoryPrefs()
     val store = SettingsStore(memory, null)

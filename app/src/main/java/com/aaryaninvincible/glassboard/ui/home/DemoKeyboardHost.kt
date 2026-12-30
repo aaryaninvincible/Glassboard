@@ -3,24 +3,20 @@ package com.aaryaninvincible.glassboard.ui.home
 import android.view.HapticFeedbackConstants
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,18 +30,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -53,17 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aaryaninvincible.glassboard.data.SettingsStore
 import com.aaryaninvincible.glassboard.ui.keyboard.EditorSession
-import com.aaryaninvincible.glassboard.ui.keyboard.GbIcon
-import com.aaryaninvincible.glassboard.ui.keyboard.GbIconView
 import com.aaryaninvincible.glassboard.ui.keyboard.GlassboardKeyboard
 import com.aaryaninvincible.glassboard.ui.keyboard.KeySoundPlayer
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardEngine
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardFeedback
 import com.aaryaninvincible.glassboard.ui.keyboard.KeyboardUiModel
-import com.aaryaninvincible.glassboard.ui.theme.GbFonts
-import com.aaryaninvincible.glassboard.ui.theme.GbTheme
-import com.aaryaninvincible.glassboard.update.UpdateManager
-import com.aaryaninvincible.glassboard.update.toBanner
 
 /** In-memory editor that behaves like a small InputConnection, used only by the in-app preview. */
 internal class DemoEditorSession : EditorSession {
@@ -177,7 +161,7 @@ fun LiveKeyboardDock(
   onToggleCollapsed: () -> Unit,
   onOpenStudio: () -> Unit,
   soundPlayer: KeySoundPlayer,
-  onOpenUpdates: () -> Unit = {},
+  maxPreviewHeight: androidx.compose.ui.unit.Dp,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -188,7 +172,6 @@ fun LiveKeyboardDock(
   val snippets by store.snippets.collectAsState()
   val clips by store.clips.collectAsState()
   val recentEmojis by store.recentEmojis.collectAsState()
-  val updateState by UpdateManager.state.collectAsState()
   val editor = remember { DemoEditorSession() }
   val previewSound = soundPlayer
   val openStudioState = rememberUpdatedState(onOpenStudio)
@@ -257,168 +240,62 @@ fun LiveKeyboardDock(
     engine.refreshSettings()
   }
 
-  // The dock header stays on the fixed AMOLED chrome too, so only the keyboard itself follows the
-  // selected theme.
-  val chromeTheme = remember { GbTheme.NOTHING.chrome() }
   // The keyboard state is read lazily by the keyboard itself, so typing never recomposes this dock.
   val model =
     remember(engine, settings, clips, recentEmojis, snippets) {
       KeyboardUiModel({ engine.state }, settings, clips, recentEmojis, snippets)
     }
-  val dockShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-
-  Column(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clip(dockShape)
-        .background(Brush.verticalGradient(listOf(Color(0xFF0C0C0C), Color(0xFF050505), Color.Black)))
-        .drawBehind {
-          drawLine(
-            brush =
-              Brush.horizontalGradient(
-                listOf(Color.Transparent, chromeTheme.accent.copy(alpha = 0.55f), chromeTheme.accent2.copy(alpha = 0.55f), Color.Transparent)
-              ),
-            start = Offset(size.width * 0.06f, 0.6.dp.toPx()),
-            end = Offset(size.width * 0.94f, 0.6.dp.toPx()),
-            strokeWidth = 1.2.dp.toPx(),
-          )
+  val accent = settings.theme.accent
+  val scroll = rememberScrollState()
+  LaunchedEffect(editor.text, editor.cursor, scroll.maxValue) {
+    if (editor.cursor == editor.text.length) scroll.scrollTo(scroll.maxValue)
+  }
+  Column(modifier.fillMaxWidth().background(Color(0xFF101116)).navigationBarsPadding()) {
+    Row(
+      Modifier.fillMaxWidth()
+        .then(if (collapsed) Modifier.clickable(onClick = onToggleCollapsed) else Modifier)
+        .padding(horizontal = 14.dp).height(50.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+      if (collapsed) {
+        Text("Preview · " + settings.theme.title, Modifier.weight(1f), color = Color.White,
+          fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      } else {
+        Box(Modifier.weight(1f).horizontalScroll(scroll)) {
+          if (editor.text.isEmpty()) {
+            Text("Try typing here", color = Color(0xFFBAC0CE), fontSize = 15.sp)
+          } else {
+            val text = editor.text.replace('\n', '⏎')
+            val cursor = editor.cursor.coerceIn(0, text.length)
+            Text(buildAnnotatedString {
+              append(text.take(cursor))
+              withStyle(SpanStyle(color = accent)) { append("▏") }
+              append(text.drop(cursor))
+            }, color = Color.White, fontSize = 15.sp, maxLines = 1)
+          }
         }
-        .navigationBarsPadding(),
-  ) {
-    // ---- Dock header: live indicator, typed output, quick actions -------------------------------
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(width = 22.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.22f)))
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(chromeTheme.accent))
-        Spacer(Modifier.width(5.dp))
-        Text(
-          text = "LIVE PREVIEW",
-          color = chromeTheme.accent,
-          fontSize = 9.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 1.3.sp,
-          fontFamily = GbFonts.Mono,
-          maxLines = 1,
-        )
-        Spacer(Modifier.weight(1f))
         if (editor.text.isNotEmpty()) {
-          DockChip(text = "Clear", accent = false, theme = chromeTheme) {
+          Box(Modifier.height(48.dp).clickable {
             engine.resetComposition()
             editor.clear()
+          }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+            Text("Clear", color = Color.White, fontSize = 13.sp)
           }
-          Spacer(Modifier.width(5.dp))
-        }
-        DockChip(text = "Studio", accent = true, theme = chromeTheme, icon = GbIcon.SPARKLE, onClick = onOpenStudio)
-        Spacer(Modifier.width(4.dp))
-        Box(
-          modifier =
-            Modifier
-              .size(28.dp)
-              .clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.06f))
-              .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggleCollapsed),
-          contentAlignment = Alignment.Center,
-        ) {
-          GbIconView(
-            icon = GbIcon.EXPAND,
-            tint = Color.White.copy(alpha = 0.72f),
-            modifier = Modifier.size(13.dp).rotate(if (collapsed) 0f else 180f),
-            strokeScale = 1.15f,
-          )
         }
       }
-      Spacer(Modifier.height(6.dp))
-      // Mini editor output: what the demo keys have typed so far.
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .height(30.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(Color.Black)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(11.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.CenterStart,
-      ) {
-        if (editor.text.isEmpty()) {
-          Text(
-            text = if (collapsed) "Preview hidden — tap the chevron to show the keyboard." else "Tap the keys to test · every setting edits this keyboard live",
-            color = Color.White.copy(alpha = 0.40f),
-            fontSize = 11.5.sp,
-            fontFamily = GbFonts.Mono,
-            maxLines = 1,
-          )
-        } else {
-          val annotated: AnnotatedString =
-            buildAnnotatedString {
-              val cursorIndex = editor.cursor.coerceIn(0, editor.text.length)
-              val shown = editor.text.replace('\n', '⏎')
-              val safeCursor = cursorIndex.coerceIn(0, shown.length)
-              append(shown.substring(0, safeCursor))
-              withStyle(SpanStyle(color = chromeTheme.accent, fontWeight = FontWeight.Bold)) { append("▏") }
-              append(shown.substring(safeCursor))
-            }
-          Text(
-            text = annotated,
-            color = Color.White.copy(alpha = 0.94f),
-            fontSize = 13.sp,
-            fontFamily = GbFonts.Mono,
-            maxLines = 1,
-            softWrap = false,
-          )
-        }
+      Box(Modifier.height(48.dp).then(if (collapsed) Modifier else Modifier.clickable(onClick = onToggleCollapsed))
+        .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Text(if (collapsed) "Show" else "Hide", color = Color(0xFFD6E7FF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
       }
     }
-
     if (!collapsed) {
-      Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
-        GlassboardKeyboard(
-          model = model,
-          actions = engine,
-          modifier = Modifier.fillMaxWidth(),
-          updateBanner = updateState.toBanner(),
-          onUpdateClick = onOpenUpdates,
-        )
-      }
-    } else {
-      Spacer(Modifier.height(2.dp))
+      GlassboardKeyboard(
+        model = model,
+        actions = engine,
+        modifier = Modifier.fillMaxWidth().heightIn(max = maxPreviewHeight.coerceAtLeast(170.dp)),
+      )
     }
-  }
-}
-
-@Composable
-private fun DockChip(
-  text: String,
-  accent: Boolean,
-  theme: com.aaryaninvincible.glassboard.ui.theme.GbTheme,
-  icon: GbIcon = GbIcon.NONE,
-  onClick: () -> Unit,
-) {
-  Row(
-    modifier =
-      Modifier
-        .height(28.dp)
-        .clip(RoundedCornerShape(14.dp))
-        .background(if (accent) Brush.horizontalGradient(listOf(theme.accent, theme.accent2)) else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.08f))))
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-        .padding(horizontal = 10.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    if (icon != GbIcon.NONE) {
-      GbIconView(icon = icon, tint = if (accent) Color(0xFF021018) else Color.White.copy(alpha = 0.82f), modifier = Modifier.size(11.dp), strokeScale = 1.15f)
-    }
-    Text(
-      text = text,
-      color = if (accent) Color(0xFF021018) else Color.White.copy(alpha = 0.82f),
-      fontSize = 10.5.sp,
-      fontWeight = FontWeight.Bold,
-      fontFamily = GbFonts.Mono,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
   }
 }

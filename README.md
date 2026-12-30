@@ -4,7 +4,13 @@ A Kotlin and Jetpack Compose keyboard for Android with multilingual layouts, cli
 
 [Try the interactive demo](https://glassboard-android.vercel.app) · [Download the signed Android APK](https://github.com/aaryaninvincible/Glassboard/releases/latest)
 
-## New in 1.4.0
+## New in 1.4.1
+
+Liquid Glass, Hanami and Mooncat use the lake backgrounds from the [interactive demo](https://glassboard-android.vercel.app), with rounded glass keys and matching accent colors. Select the theme again to load its font and spacing preset. The Android keyboard retains its toolbar, predictions and optional emoji key.
+
+Studio opens with a compact typing bar. Use **Hide** to browse more settings and **Show** to try your changes. [View the Android screenshots](https://glassboard-android.vercel.app/#gallery) or [browse the full theme list](https://glassboard-android.vercel.app/#palettes).
+
+## Interactive themes
 
 In **Themes**, choose Liquid Glass for rippling water, Hanami for petals and a fox, or Mooncat for stars and a kitten. Tap keys to wake the companion on the spacebar. Turn off **Scene motion** for a still backdrop. Selecting an interactive theme switches on key boxes and replaces the active background without deleting saved media.
 

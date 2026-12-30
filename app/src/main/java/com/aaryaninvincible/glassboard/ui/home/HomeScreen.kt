@@ -114,7 +114,7 @@ import kotlin.math.sin
 data class ImeStatus(val enabled: Boolean, val selected: Boolean)
 
 private val Sans = FontFamily.SansSerif
-private const val APP_VERSION = "1.4.0"
+private const val APP_VERSION = "1.4.1"
 private const val PORTFOLIO_URL = "https://aaryaninvincible-portfolio.vercel.app"
 private const val PORTFOLIO_LABEL = "aaryaninvincible-portfolio.vercel.app"
 
@@ -205,7 +205,7 @@ fun HomeScreen(
     ) {
       val wide = maxWidth >= 640.dp
       val compact = !wide && maxHeight < 540.dp
-      var dockCollapsed by rememberSaveable(compact) { mutableStateOf(compact) }
+      var dockCollapsed by rememberSaveable(page, compact) { mutableStateOf(page == 0 || compact) }
       val split = wide && !dockCollapsed && !imeVisible
       val dock: @Composable () -> Unit = {
         LiveKeyboardDock(
@@ -213,7 +213,7 @@ fun HomeScreen(
           onToggleCollapsed = { dockCollapsed = !dockCollapsed },
           onOpenStudio = { openStudio(TAB_THEME) },
           soundPlayer = soundPreview,
-          onOpenUpdates = { showUpdate = true },
+          maxPreviewHeight = if (wide) maxHeight - 112.dp else maxHeight * 0.39f,
         )
       }
       Row(Modifier.widthIn(max = if (split) 1200.dp else 680.dp).fillMaxSize().imePadding()) {
@@ -1422,7 +1422,7 @@ private fun ThemeTab(settings: SettingsState, theme: GbTheme, onUpdate: ((Settin
                     onClick = {
                       onUpdate {
                         if (candidate.interactive) {
-                          it.copy(theme = candidate, keyBox = true, bgAnimation = 0, backgroundKind = 0)
+                          it.withLakeTheme(candidate)
                         } else it.copy(theme = candidate)
                       }
                     },
@@ -2729,6 +2729,7 @@ private fun ThemeTile(
           .clip(RoundedCornerShape(11.dp))
           .background(Brush.linearGradient(listOf(candidate.canvas, candidate.deep, candidate.accent.copy(alpha = 0.30f)))),
     ) {
+      if (candidate.interactive) com.aaryaninvincible.glassboard.ui.keyboard.LakePanel(candidate)
       Row(
         modifier = Modifier.align(Alignment.BottomCenter).padding(start = 6.dp, end = 6.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),

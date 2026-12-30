@@ -360,7 +360,8 @@ fun GlassboardKeyboard(
           }
     ) {
       // Backdrop: canvas colour, user wallpaper / looping muted video, and optional motion overlay.
-      Box(modifier = Modifier.matchParentSize().clip(surfaceShape)) {
+      Box(modifier = Modifier.matchParentSize().clip(surfaceShape)
+          .then(if (theme.interactive) Modifier.border(0.8.dp, Color.White.copy(0.64f), surfaceShape) else Modifier)) {
         KeyboardBackdrop(settings, theme, scene)
       }
 
@@ -1926,7 +1927,7 @@ private fun GlassKey(
             glassAlpha = settings.glassAlpha,
             pressed = pressed,
             active = activeFill || showAccent,
-            enter = enter,
+            enter = enter || (theme.interactive && spec.kind == KeyKind.BACKSPACE),
             function = function,
             space = space,
             typingEffect = effectStyle,
@@ -1937,7 +1938,7 @@ private fun GlassKey(
         },
     contentAlignment = Alignment.Center,
   ) {
-    val enterInk = if (theme.isNothing) Color.White else Color(0xFF06131C)
+    val enterInk = if (theme.interactive) Color(0xFF102444) else if (theme.isNothing) Color.White else Color(0xFF06131C)
     val ink = if (theme.isLight) Color(0xFF0B1220) else Color.White
     // On sculpted keycaps the face sits slightly above the cell centre (the front wall is taller).
     Box(
@@ -1953,6 +1954,8 @@ private fun GlassKey(
           }
         val tint =
           when {
+            theme.interactive && (pressed || spec.kind == KeyKind.BACKSPACE) -> enterInk
+            theme.interactive && !enter && !activeFill -> Color.White
             enter -> enterInk
             activeFill -> enterInk
             function -> theme.accent
@@ -1969,11 +1972,11 @@ private fun GlassKey(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
           if (theme.key == "MOONCAT" || theme.key == "HANAMI") {
             CompanionFace(theme, scene, settings.sceneMotion)
-          } else GlassDropLogo(16.dp, theme)
+          } else if (!theme.interactive) GlassDropLogo(16.dp, theme)
           Spacer(Modifier.width(5.dp))
           Text(
-            text = "Glassboard",
-            color = ink.copy(alpha = 0.58f),
+            text = if (theme.interactive) "space" else "Glassboard",
+            color = if (theme.interactive) (if (pressed) enterInk else Color.White) else ink.copy(alpha = 0.58f),
             fontSize = (11f * labelScale).sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.7.sp,
@@ -1985,6 +1988,8 @@ private fun GlassKey(
       else -> {
         val tint =
           when {
+            theme.interactive && (pressed || spec.kind == KeyKind.BACKSPACE) -> enterInk
+            theme.interactive && !enter && !activeFill -> Color.White
             enter -> enterInk
             activeFill -> enterInk
             function -> theme.accent
@@ -1992,6 +1997,7 @@ private fun GlassKey(
           }
         val fontSize =
           when {
+            theme.interactive && isLetter -> ((if (dense) 14f else 16.5f) * labelScale).sp
             dense && spec.kind == KeyKind.LETTER -> ((if (theme.isMechanical) 17f else 18f) * labelScale).sp
             spec.kind == KeyKind.LETTER -> ((if (theme.isMechanical) 22f else 24f) * labelScale).sp
             spec.kind == KeyKind.NUMBER || spec.kind == KeyKind.SYMBOL -> (20f * labelScale).sp
@@ -2003,7 +2009,7 @@ private fun GlassKey(
           text = label,
           color = tint,
           fontSize = fontSize,
-          fontWeight = if (theme.isMechanical) FontWeight.SemiBold else if (isLetter) FontWeight.Medium else FontWeight.SemiBold,
+          fontWeight = if (theme.interactive) FontWeight.Normal else if (theme.isMechanical) FontWeight.SemiBold else if (isLetter) FontWeight.Medium else FontWeight.SemiBold,
           letterSpacing = if (spec.kind == KeyKind.LETTER) 0.sp else 0.1.sp,
           fontFamily = keyFont,
           maxLines = 1,
@@ -2403,7 +2409,29 @@ private fun DrawScope.drawKeyGlass(
     }
   }
 
-  if (keyBox && theme.isMechanical) {
+  if (keyBox && theme.interactive) {
+    // Website key gradient, white rim and cyan inner shadow.
+    val face = keyPath(w, h, inset, radiusPx, keyShape)
+    translate(0f, 1.6.dp.toPx()) { drawPath(face, Color(0x42081329)) }
+    if (pressed || enter || active) {
+      drawPath(face, accent)
+    } else {
+      drawPath(face, Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.115f + glassAlpha * 0.30f),
+        0.65f to Color(0x2E131F45), 1f to Color(0x33FFFFFF),
+        start = Offset.Zero, end = Offset(w * 0.8f, h),
+      ))
+      drawPath(face, Brush.verticalGradient(
+        0f to Color.White.copy(0.32f), 0.12f to Color.Transparent,
+        0.78f to Color.Transparent, 1f to Color(0x4574DDFF),
+      ))
+      drawPath(face, Brush.horizontalGradient(
+        0f to Color.White.copy(0.16f), 0.13f to Color.Transparent,
+        0.88f to Color.Transparent, 1f to Color.White.copy(0.12f),
+      ))
+    }
+    drawPath(face, Color(0x99FFFFFF), style = Stroke(0.8.dp.toPx()))
+  } else if (keyBox && theme.isMechanical) {
     drawMechanicalKeycap(theme, w, h, radiusPx, keyShape, pressed, active, enter, function, space)
   } else if (keyBox) {
     val outline = keyPath(w, h, inset, radiusPx, keyShape)
@@ -2466,17 +2494,6 @@ private fun DrawScope.drawKeyGlass(
           brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.78f), theme.accent.copy(alpha = 0.5f), Color.White.copy(alpha = 0.35f)), start = Offset(0f, 0f), end = Offset(w, h)),
           style = Stroke(width = 1.15.dp.toPx()),
         )
-      }
-      theme.key == "LIQUID" -> {
-        drawPath(outline, Brush.verticalGradient(
-          0f to Color.White.copy(alpha = 0.42f),
-          0.24f to theme.accent.copy(alpha = 0.13f),
-          0.76f to theme.deep.copy(alpha = 0.24f + glassAlpha * 0.33f),
-          1f to theme.accent2.copy(alpha = 0.36f),
-        ))
-        drawPath(outline, Brush.linearGradient(listOf(Color.White, Color.White.copy(0.12f), theme.accent.copy(0.8f))),
-          style = Stroke(1.dp.toPx()))
-        if (pressed) drawPath(outline, theme.accent.copy(0.38f))
       }
       theme.isLight -> {
         drawPath(path = outline, color = Color.White.copy(alpha = 0.62f + 0.20f * glassAlpha))

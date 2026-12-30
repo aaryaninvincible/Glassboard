@@ -83,6 +83,13 @@ data class SettingsState(
   val floatingX: Int = 50,
   val floatingY: Int = 68,
 ) {
+  fun withLakeTheme(palette: GbTheme) = copy(
+    theme = palette, keyBox = true, bgAnimation = 0, backgroundKind = 0,
+    keyShape = 0, cornerRadiusDp = 10, keyFont = 0, keyGapDp = 2,
+    horizontalPaddingDp = 9, verticalPaddingDp = 8,
+    keyboardHeightDp = if (keyboardHeightDp == 316) 275 else keyboardHeightDp,
+  )
+
   val glassAlpha: Float get() = glassPercent / 100f
 }
 
@@ -133,6 +140,7 @@ class SettingsStore internal constructor(
     _settings.value = next
     prefs
       .edit()
+      .putBoolean("lake_style_saved", true)
       .putString(KEY_THEME, next.theme.key)
       .putBoolean(KEY_SCENE, next.sceneMotion)
       .putInt(KEY_ANIM, next.animationLevel)
@@ -379,6 +387,17 @@ class SettingsStore internal constructor(
       floatingX = prefs.getInt(KEY_FLOATING_X, defaults.floatingX),
       floatingY = prefs.getInt(KEY_FLOATING_Y, defaults.floatingY),
     ).normalized()
+    // Upgrade the inherited square/dotted default only. Explicit changes remain editable.
+    if (loaded.theme.interactive && !prefs.getBoolean("lake_style_saved", false) &&
+      loaded.keyShape == 0 && loaded.cornerRadiusDp == 0 && loaded.keyFont == 5 &&
+      loaded.keyBox && loaded.backgroundKind == 0 && loaded.bgAnimation == 0) {
+      val styled = loaded.withLakeTheme(loaded.theme)
+      return styled.copy(
+        keyGapDp = if (loaded.keyGapDp == defaults.keyGapDp) styled.keyGapDp else loaded.keyGapDp,
+        horizontalPaddingDp = if (loaded.horizontalPaddingDp == defaults.horizontalPaddingDp) styled.horizontalPaddingDp else loaded.horizontalPaddingDp,
+        verticalPaddingDp = if (loaded.verticalPaddingDp == defaults.verticalPaddingDp) styled.verticalPaddingDp else loaded.verticalPaddingDp,
+      )
+    }
     if (!migrated) return loaded
     prefs.edit().putInt(KEY_SCHEMA, SCHEMA_VERSION).apply()
     // One-time upgrade to the minimal Nothing look for installs still on the legacy default

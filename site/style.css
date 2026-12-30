@@ -5,7 +5,7 @@ body.mooncat{--ice:#dec2ff;--hue:57deg}
 .sky{position:relative;isolation:isolate;overflow:hidden;background:#101d46}
 canvas,.sky:after{position:absolute;inset:0;width:100%;height:100%;z-index:-1;filter:hue-rotate(var(--hue));transition:filter .55s}
 .sky:after{content:"";background:linear-gradient(90deg,#060f2bce,#060f2b66 36%,transparent 57%),linear-gradient(transparent 73%,#080f22)}
-header,main,#features,#install{width:min(89%,1280px);margin:auto}
+header,main,.wrap,#install,footer{width:min(89%,1280px);margin:auto}
 header,nav,.logo,button,.download,.line,#themes,.row{display:flex;align-items:center}
 header{height:94px;justify-content:space-between}
 nav{gap:36px}
@@ -47,14 +47,14 @@ output:after{content:"";border-right:2px solid var(--ice);margin-left:3px;animat
 #themes button:before{content:"";width:1em;height:1em;border-radius:50%;background:linear-gradient(135deg,#cbffff,#1496ff)}
 #themes button:nth-child(2):before{background:linear-gradient(135deg,#ffe1ea,#ff5792)}
 #themes button:last-child:before{background:linear-gradient(135deg,#e8d1ff,#8253ef)}
-#features,#install{display:grid;grid-template-columns:repeat(3,1fr);gap:5vw;padding:70px 0;border-top:1px solid #fff2}
+#install,.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 5vw}
 h2{letter-spacing:-1px;font-size:30px;margin:20px 0 0}
 ol{grid-column:span 2;padding-left:20px}
 li{margin-bottom:12px}
 li a{color:var(--ice);text-decoration:underline}
 @media(max-width:900px){
 .sky:after{background:linear-gradient(#05132c55,#07162aa1 55%,transparent 80%,#080f22)}
-main,#features,#install{display:flex;flex-direction:column}
+main,#install{display:flex;flex-direction:column}
 main{padding:35px 0 60px;gap:48px}
 .intro{text-align:center}
 .intro p{margin:auto}
@@ -64,6 +64,47 @@ nav{display:none}
 h1{font-size:clamp(49px,12vw,74px);margin:18px 0}
 #share{padding:11px;font-size:13px}
 .logo{font-size:20px}
-#features,#install{padding:35px 0}
+
 }
 @media(prefers-reduced-motion:reduce){*,:after{animation:none!important;transition:none!important}}
+
+.wrap,#install{padding:clamp(44px,6vw,80px) 0;border-top:1px solid #fff2}
+.wrap h2{font-size:clamp(36px,4.4vw,64px);letter-spacing:-.055em;margin:12px 0 24px}
+.wrap>p{max-width:55ch;font-size:18px;margin:0 0 32px}
+.screens{display:grid;align-items:center;grid-template-columns:28% 64%;gap:8%;background:radial-gradient(ellipse at 36% 90%,#2761a855,transparent 70%),linear-gradient(135deg,#162d51,#0b142c);border:1px solid #ffffff26;padding:4%;border-radius:28px}
+.screens a{display:block;overflow:hidden;border-radius:16px;box-shadow:0 14px 40px #03071980}
+.screens img{display:block;width:100%;height:100%;object-fit:contain}
+.studio{aspect-ratio:9/20}
+#capture{aspect-ratio:1.4}
+.picker{display:flex;gap:6px;justify-content:center;margin-bottom:24px}
+.picker button{white-space:nowrap;padding:12px 16px;color:#ccdaef;border-radius:24px}
+.picker [aria-pressed=true]{background:var(--ice);color:#08142f}
+details{border-top:1px solid #829cca44}
+summary{cursor:pointer;display:flex;align-items:center;gap:14px;padding:22px 0;font-size:clamp(17px,2vw,23px);letter-spacing:-.025em}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";margin-left:auto;color:var(--ice);font-size:24px}
+details[open] summary:after{content:"−"}
+summary span{font:14px monospace;color:var(--ice)}
+summary:hover{color:var(--ice)}
+details p{max-width:74ch;margin:0 0 26px}
+#palettes ul{list-style:none;padding:0;margin:0 0 32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px}
+#palettes li{font-size:14px;line-height:1.5;margin:0;position:relative;padding-left:60px}
+#palettes strong{display:block;font-size:17px;color:white}
+#palettes li:before{content:"";position:absolute;left:0;top:0;background:linear-gradient(135deg,var(--a) 37%,var(--b) 37% 66%,var(--c) 66%);width:45px;height:45px;border-radius:14px;box-shadow:inset 0 1px 3px #fff8}
+.features{margin-top:42px}
+.features h3{color:var(--ice);font-size:22px;margin:0;letter-spacing:-.04em}
+.features p{margin:10px 0 0}
+footer{display:flex;justify-content:space-between;color:var(--ice);border-top:1px solid #fff2;padding:30px 0 56px}
+@media(max-width:900px){
+  .features{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .picker button{font-size:13px;padding:12px}
+}
+@media(max-width:700px){
+  .features,.screens{grid-template-columns:1fr}
+  .screens{gap:28px;padding:20px 0;background:none;border:0}
+  .studio{width:min(68%,265px);margin:auto}
+  .captures{grid-row:1}
+  .picker{gap:2px;margin-bottom:14px}
+  .picker button{font-size:clamp(12px,3.55vw,15px);padding:14px 2.8vw}
+  footer{font-size:14px}
+}

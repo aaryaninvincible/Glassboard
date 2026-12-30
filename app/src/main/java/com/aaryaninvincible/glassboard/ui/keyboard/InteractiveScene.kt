@@ -9,7 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.aaryaninvincible.glassboard.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,6 +46,17 @@ private fun rememberPulse(scene: SceneTouch, enabled: Boolean): Animatable<Float
   return pulse
 }
 
+// Static panel exported from the website with the keys hidden. No live blur needed.
+@Composable
+internal fun LakePanel(theme: GbTheme) {
+  val lake = when (theme.key) {
+    "HANAMI" -> R.drawable.lake_hanami
+    "MOONCAT" -> R.drawable.lake_mooncat
+    else -> R.drawable.lake_liquid
+  }
+  Image(painterResource(lake), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+}
+
 @Composable
 internal fun InteractiveScene(theme: GbTheme, scene: SceneTouch, motion: Boolean, level: Int) {
   val pulse = rememberPulse(scene, motion)
@@ -61,35 +75,18 @@ internal fun InteractiveScene(theme: GbTheme, scene: SceneTouch, motion: Boolean
   }
   val water = theme.key == "LIQUID"
   val petals = theme.key == "HANAMI"
-  val wave = remember { Path() }
+  LakePanel(theme)
+  if (!motion) return
   Canvas(Modifier.fillMaxSize()) {
     val w = size.width
     val h = size.height
     val t = seconds * (2 * PI / 120).toFloat()
-    drawRect(Brush.linearGradient(listOf(theme.canvas, theme.accent2.copy(0.25f), theme.deep)))
-    if (water) {
-      repeat(7) { i ->
-        wave.reset()
-        for (j in 0..44) {
-          val x = j / 44f
-          val y = h * (0.12f + i * 0.14f + 0.07f * sin(x * 6f + t * 9 + i) +
-            0.035f * sin(x * 12f - t * 13 + i * 2))
-          if (j == 0) wave.moveTo(0f, y) else wave.lineTo(x * w, y)
-        }
-        drawPath(wave, theme.accent.copy(0.26f), style = Stroke(1.dp.toPx()))
-        wave.lineTo(w, h)
-        wave.lineTo(0f, h)
-        wave.close()
-        drawPath(wave, Brush.verticalGradient(listOf(theme.accent2.copy(0.14f), Color.Transparent),
-          startY = h * (i * 0.14f), endY = h * (0.38f + i * 0.14f)))
-      }
-    }
-    repeat(16 + level * 8) { i ->
+    repeat(5 + level * 3) { i ->
       val x = w * ((i * 0.618f) % 1f + 0.047f * sin(t * 12 + i))
       val y = h * ((i * 0.373f + seconds * (4 + i % 5) / 120f) % 1f)
       val p = Offset(x, if (petals) y else h - y)
       val r = (1 + i % 4).dp.toPx()
-      val color = theme.accent.copy(0.35f + 0.22f * sin(i + t * 20))
+      val color = theme.accent.copy(0.18f + 0.12f * sin(i + t * 20))
       when {
         water -> drawCircle(color, r, p, style = Stroke(0.8.dp.toPx()))
         petals -> rotate(180f * sin(t * 12 + i), p) {
